@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教室予約</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --card: #fff; --text: #1f2937; --muted: #6b7280; --line: #e3e6ec;
+    --grid: #edf0f5; --primary: #3451b2; --primary-d: #283f8f; --danger: #c2362b;
+    --closed: repeating-linear-gradient(135deg, #f1f2f5 0 6px, #e7e9ee 6px 12px);
+    --blocked: repeating-linear-gradient(135deg, #fdecea 0 6px, #f9d5d1 6px 12px);
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 12px 16px 32px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  header.top h1 { margin: 0; font-size: 20px; color: var(--primary); }
+  .who { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .badge { background: #eef1fb; color: var(--primary); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .nav { display: flex; align-items: center; gap: 6px; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 6px 12px; }
+  .btn:hover { background: #f0f2f7; }
+  .btn.icon { width: 36px; padding: 6px 0; font-size: 18px; line-height: 1; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--primary-d); }
+  .btn.danger { color: var(--danger); border-color: #efc7c3; }
+  .btn.danger:hover { background: #fdf1f0; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  input[type=date], select, input[type=text], input[type=email], input[type=number], textarea {
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; background: #fff; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .seg button { border: 0; background: var(--card); padding: 6px 14px; }
+  .seg button.on { background: var(--primary); color: #fff; }
+  .spacer { flex: 1; }
+  .datelabel { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+
+  /* ---- 日表示 ---- */
+  .scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .day { position: relative; }
+  .day-head, .row { display: grid; grid-template-columns: 150px 1fr; }
+  .day-head { position: sticky; top: 0; background: #fafbfc; border-bottom: 1px solid var(--line); z-index: 3; }
+  .corner, .label { position: sticky; left: 0; background: #fafbfc; z-index: 2; border-right: 1px solid var(--line); }
+  .corner { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+  .hours { position: relative; height: 30px; }
+  .hours span { position: absolute; top: 7px; font-size: 11px; color: var(--muted); transform: translateX(3px); }
+  .row { border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .label { padding: 6px 10px; border-left: 4px solid var(--c); display: flex; flex-direction: column; justify-content: center; }
+  .label small { color: var(--muted); font-size: 11px; }
+  .label b { font-size: 13px; line-height: 1.3; }
+  .label em { font-style: normal; color: var(--muted); font-size: 11px; }
+  /* マウスを合わせた30分のマス */
+  .hov { position: absolute; top: 0; bottom: 0; background: rgba(15, 23, 42, .09); pointer-events: none; z-index: 0; }
+  /* ドラッグ中の選択範囲 */
+  .sel { position: absolute; top: 2px; bottom: 2px; background: rgba(52, 81, 178, .18); border: 2px dashed var(--primary);
+    border-radius: 6px; pointer-events: none; z-index: 2; font-size: 12px; font-weight: 600; color: var(--primary);
+    display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+  .track { position: relative; cursor: crosshair; user-select: none; -webkit-user-select: none;
+    background-image: linear-gradient(to right, var(--grid) 1px, transparent 1px);
+    background-size: calc(100% / var(--hours)) 100%; }
+  .closed { position: absolute; top: 0; bottom: 0; background: var(--closed); pointer-events: none; }
+  .now { position: absolute; top: 0; bottom: 0; width: 2px; background: #e03131; pointer-events: none; z-index: 1; }
+  .blk { position: absolute; height: 28px; border-radius: 6px; padding: 2px 4px; font-size: 11.5px; line-height: 24px; letter-spacing: -.02em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; z-index: 1;
+    background: color-mix(in srgb, var(--c) 14%, #fff); border: 1.5px solid var(--c); color: #111; }
+  .blk.mine { background: var(--c); color: #fff; }
+  .blk b { font-weight: 600; }
+  .blk small { opacity: .75; margin-right: 4px; font-size: 11px; }
+
+  /* ---- 週表示 ---- */
+  table.week { border-collapse: collapse; width: 100%; min-width: 860px; table-layout: fixed; }
+  table.week th, table.week td { border: 1px solid var(--line); vertical-align: top; }
+  table.week thead th { background: #fafbfc; font-weight: 600; font-size: 13px; padding: 6px 4px; cursor: pointer; }
+  table.week thead th.corner { cursor: default; width: 150px; text-align: left; font-weight: normal; }
+  table.week thead th.sat { color: #1c64d6; }
+  table.week thead th.sun { color: #d6331c; }
+  table.week thead th.today { background: #eef1fb; }
+  table.week tbody th.wl { text-align: left; font-weight: normal; padding: 6px 8px; border-left: 4px solid var(--c);
+    position: sticky; left: 0; background: #fafbfc; z-index: 1; }
+  .wl small, .wl b, .wl em { display: block; }
+  .wl small { color: var(--muted); font-size: 11px; }
+  .wl b { font-size: 13px; line-height: 1.3; }
+  .wl em { font-style: normal; color: var(--muted); font-size: 11px; }
+  table.week td { height: 64px; padding: 4px; cursor: copy; }
+  table.week td.today { background: #f7f9ff; }
+  table.week td.closedday { background: var(--closed); cursor: default; }
+  .chip { border-radius: 6px; padding: 2px 6px; margin-bottom: 3px; font-size: 12px; line-height: 1.35; cursor: pointer;
+    background: color-mix(in srgb, var(--c) 14%, #fff); border-left: 4px solid var(--c); overflow-wrap: anywhere; }
+  .chip.mine { background: color-mix(in srgb, var(--c) 30%, #fff); }
+  .chip b { font-weight: 600; }
+
+  /* ---- スマホの週表示（日ごとの一覧） ---- */
+  .wlist { display: flex; flex-direction: column; gap: 10px; }
+  .wday { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .wday.past { opacity: .6; }
+  .wday-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px;
+    background: #fafbfc; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .wday-h.today { background: #eef1fb; }
+  .wday-h [data-goday] { cursor: pointer; padding: 4px 0; }
+  .wday-h small { color: var(--muted); font-weight: normal; }
+  .wday-h .sat { color: #1c64d6; }
+  .wday-h .sun { color: #d6331c; }
+  .wday-h .add { padding: 4px 10px; font-size: 12px; }
+  .witem { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-left: 4px solid var(--c);
+    border-bottom: 1px solid var(--grid); cursor: pointer; }
+  .witem:last-child { border-bottom: 0; }
+  .witem.mine { background: color-mix(in srgb, var(--c) 12%, #fff); }
+  .witem .t { font-size: 12px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; min-width: 38px; }
+  .witem .n { font-weight: 600; }
+  .witem .s { font-size: 12px; color: var(--muted); }
+  .wempty { padding: 8px 12px; color: var(--muted); font-size: 13px; }
+  .wday-h .sum { font-weight: normal; font-size: 12px; color: var(--muted); }
+  dialog.wide { width: min(620px, calc(100vw - 24px)); }
+  /* 自分の予約：週ごと（月〜日の7列。スマホでは縦に並べる） */
+  dialog.wide.xwide { width: min(980px, calc(100vw - 24px)); }
+  .mweek-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .mweek-nav b { font-size: 15px; margin: 0 4px; }
+  .mweek-nav .sum { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .mweek { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .mcol { background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-height: 140px; overflow: hidden; }
+  .mcol.past { opacity: .6; }
+  .mcol-h { font-size: 12px; font-weight: 600; padding: 5px 7px; border-bottom: 1px solid var(--line); background: #f8f9fc; }
+  .mcol-h.today { background: #eef1fb; }
+  .mcol-h .sat { color: #1c64d6; } .mcol-h .sun { color: #d6331c; }
+  .mcol-empty { color: #c0c4cc; font-size: 12px; padding: 6px 7px; }
+  .mchip { margin: 5px; padding: 4px 6px; border-left: 3px solid var(--c); border-radius: 4px; font-size: 12px; line-height: 1.35;
+    background: color-mix(in srgb, var(--c) 12%, #fff); cursor: pointer; }
+  .mchip:hover { background: color-mix(in srgb, var(--c) 22%, #fff); }
+  .mchip .tm { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mchip .n { font-weight: 600; word-break: break-all; }
+  .mchip .pl { color: var(--muted); font-size: 11px; }
+  @media (max-width: 640px) {
+    .mweek { grid-template-columns: 1fr; }
+    .mcol { min-height: 0; }
+    /* 予約のない日は1行に詰める */
+    .mcol:has(.mcol-empty) { display: flex; align-items: center; }
+    .mcol:has(.mcol-empty) .mcol-h { border-bottom: 0; background: none; flex: 1; }
+  }
+  .mine-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+  .mine-bar .mpast { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
+  #mBody { background: var(--bg); }
+  #mBody .wlist { gap: 8px; }
+
+  .legend { color: var(--muted); font-size: 12px; margin-top: 8px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+
+  /* ---- ダイアログ ---- */
+  dialog { border: 0; border-radius: 12px; padding: 0; width: min(520px, calc(100vw - 24px)); box-shadow: 0 10px 40px rgba(0,0,0,.2); }
+  dialog::backdrop { background: rgba(15, 23, 42, .4); }
+  .dlg-h { padding: 14px 18px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+  /* ダイアログを開いたときは見出しにフォーカスを置く（×ボタンに枠が出ないように） */
+  .dlg-h [autofocus]:focus { outline: none; }
+  .dlg-h .x { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); }
+  .dlg-b { padding: 14px 18px; max-height: 70vh; overflow: auto; }
+  .dlg-f { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  .field { margin-bottom: 12px; }
+  .field > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .field select, .field input[type=text], .field input[type=email], .field input[type=number], .field input[type=date], .field textarea { width: 100%; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hint { background: #f6f7fb; border-radius: var(--radius); padding: 8px 10px; font-size: 12px; color: #4b5563; margin-bottom: 12px; }
+  .hint.warn { background: #fff7e6; color: #8a5a00; }
+
+  /* ---- 予約画面 ---- */
+  .req { color: #d6331c; font-weight: 600; font-size: 11px; }
+  .timepair { display: flex; align-items: center; gap: 8px; }
+  .timepair select { flex: 1; min-width: 0; }
+  #fEndRow { margin-top: 6px; }
+  #fEndRow[hidden] { display: none; }
+  .cal { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; user-select: none; }
+  .cal-h { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; background: #fafbfc; border-bottom: 1px solid var(--line); font-weight: 600; }
+  .cal-h button { border: 0; background: none; font-size: 18px; width: 34px; height: 30px; border-radius: 6px; color: var(--primary); }
+  .cal-h button:hover:not(:disabled) { background: #eef1fb; }
+  .cal-h button:disabled { opacity: .25; cursor: default; }
+  .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); padding: 4px; gap: 2px; }
+  .cal-g .wd { text-align: center; font-size: 11px; color: var(--muted); padding: 2px 0; }
+  .cal-g .wd.sun, .cal-g button.sun { color: #d6331c; }
+  .cal-g .wd.sat, .cal-g button.sat { color: #1c64d6; }
+  .cal-g button { border: 0; background: none; height: 34px; border-radius: 8px; font-size: 13px; }
+  .cal-g button:hover:not(:disabled) { background: #eef1fb; }
+  .cal-g button.today { box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .cal-g button.on { background: var(--primary); color: #fff; font-weight: 700; }
+  .cal-g button:disabled { color: #c9ccd3; cursor: default; }
+  .cal-g button.full { background: #eceef2; color: #a3a8b3; text-decoration: line-through; }
+  .cal-loading { font-size: 12px; color: var(--muted); padding: 0 8px 6px; }
+  .selcount { margin: 10px 0 0; font-size: 13px; }
+  .selcount b { color: var(--primary); }
+
+  /* ---- 予約の詳細 ---- */
+  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 6px 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .conf-list { margin: 8px 0 0; padding-left: 18px; }
+  .tabs { display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 10px 12px; border-bottom: 2px solid transparent; }
+  .tabs button.on { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+  table.users { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px; }
+  table.users td, table.users th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; }
+  table.users tr.off td { color: var(--muted); }
+  table.users button { padding: 2px 8px; font-size: 12px; }
+
+  #loading { position: fixed; inset: 0; background: rgba(255,255,255,.5); display: grid; place-items: center; z-index: 50; }
+  .spin { width: 36px; height: 36px; border: 4px solid #d6dcf0; border-top-color: var(--primary); border-radius: 50%; animation: sp 0.8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1f2937; color: #fff;
+    padding: 10px 16px; border-radius: 10px; max-width: calc(100vw - 32px); z-index: 60; white-space: pre-line; font-size: 13px; }
+  #toast.err { background: var(--danger); }
+  .login { max-width: 360px; margin: 40px auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .login h2 { margin: 0 0 16px; font-size: 18px; }
+  .login label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .login input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; margin-bottom: 12px; }
+  .login #lCode { letter-spacing: .3em; text-align: center; font-size: 22px; }
+  .login .btn.primary { width: 100%; padding: 10px; font-size: 15px; }
+  .login .sub { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .login .sub button { background: none; border: 0; color: #3451b2; padding: 4px 0; font-size: 13px; cursor: pointer; }
+  .login .msg { font-size: 13px; margin: 0 0 12px; }
+  .login .msg.err { color: #c0392b; }
+  .notice { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; text-align: center; }
+  .campus-list { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 14px 0; }
+  .campus-list .btn { padding: 10px 20px; font-size: 15px; }
+
+  /* ---- 見出しの校舎 ---- */
+  .titlebox { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .campus-name { font-size: 14px; color: var(--primary); font-weight: 600; }
+  .campus-sel { padding: 4px 8px; font-size: 14px; color: var(--primary); font-weight: 600; border-color: #c9d2ee; }
+
+  /* ---- 利用制限の表示 ---- */
+  .blocked { position: absolute; top: 0; bottom: 0; background: var(--blocked); pointer-events: none; z-index: 0;
+    border-left: 1px solid #f1b8b3; border-right: 1px solid #f1b8b3; overflow: hidden; }
+  /* 文字は下端に置き、予約のブロックと重ならないようにする */
+  .blocked span { position: absolute; left: 0; right: 0; bottom: 1px; padding: 0 6px; font-size: 11px; color: #b42318; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.week td.blockedday { background: var(--blocked); cursor: default; }
+  .chip.blockchip { background: #fdecea; border-left-color: #e5484d; color: #b42318; cursor: default; }
+  .wblock { padding: 6px 12px; font-size: 12px; color: #b42318; background: #fdecea; border-bottom: 1px solid var(--grid); }
+
+  /* ---- 管理画面 ---- */
+  .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .checks label { display: flex; align-items: center; gap: 4px; font-size: 14px; color: var(--text); }
+  details.bulk { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  details.bulk summary { cursor: pointer; font-weight: 600; }
+  details.bulk textarea { width: 100%; margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  dialog.wider { width: min(760px, calc(100vw - 24px)); }
+  .help { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  label.inline { display: flex !important; gap: 6px; align-items: center; color: var(--text) !important; font-size: 14px !important; }
+  .adm-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .adm-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; background: #fff; }
+  .adm-card h4 { margin: 0 0 8px; font-size: 14px; }
+  .adm-grid { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; }
+  .adm-grid > span { font-size: 12px; color: var(--muted); }
+  .adm-grid .times { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .adm-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+  .adm-link { font-size: 12px; background: #f6f7fb; border-radius: var(--radius); padding: 8px 10px; margin-top: 8px; overflow-wrap: anywhere; }
+  .adm-link code { font-size: 12px; }
+  table.sp { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+  table.sp th { text-align: left; font-weight: normal; color: var(--muted); font-size: 12px; padding: 4px; }
+  table.sp td { padding: 4px; border-top: 1px solid var(--grid); }
+  table.sp input[type=text] { width: 100%; }
+  table.sp input[type=number] { width: 56px; }
+  table.sp input[type=color] { width: 36px; height: 30px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  table.sp tr.new td { background: #f8fafc; }
+  table.sp button { padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+  table.sp td:last-child { white-space: nowrap; }
+  .blist { list-style: none; padding: 0; margin: 12px 0 0; }
+  .blist li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line);
+    border-left: 4px solid #e5484d; border-radius: var(--radius); margin-bottom: 6px; font-size: 13px; }
+  .blist li.past { opacity: .55; }
+  .blist li button { flex-shrink: 0; white-space: nowrap; }
+  @media (max-width: 640px) {
+    table.sp thead { display: none; }
+    table.sp tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px 0; border-top: 1px solid var(--grid); }
+    table.sp td { border: 0; }
+    table.sp td:first-child, table.sp td.note { grid-column: 1 / -1; }
+    table.sp td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    table.sp tr.new td:first-child::before { content: '新しい場所を追加'; }
+  }
+
+  @media (max-width: 600px) {
+    .day-head, .row { grid-template-columns: 104px 1fr; }
+    .label b { font-size: 12px; }
+    header.top h1 { font-size: 17px; }
+    .two { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="titlebox">
+      <h1 id="title">教室予約</h1>
+      <!-- 使える校舎が1つなら名前だけ、複数ならプルダウン -->
+      <span id="campusName" class="campus-name" hidden></span>
+      <select id="campusSel" class="campus-sel" aria-label="校舎" hidden></select>
+    </div>
+    <div class="who"><span id="who"></span><button id="adminBtn" class="btn" hidden>⚙ 管理</button><button id="logoutBtn" class="btn" hidden>ログアウト</button></div>
+  </header>
+
+  <div id="main" hidden>
+    <div class="toolbar">
+      <div class="nav">
+        <button class="btn icon" id="prevBtn" title="前へ">‹</button>
+        <input type="date" id="dateInput">
+        <button class="btn icon" id="nextBtn" title="次へ">›</button>
+        <button class="btn" id="todayBtn">今日</button>
+      </div>
+      <div class="seg" id="viewSeg">
+        <button data-view="day">日</button><button data-view="week">週</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn" id="mineBtn">自分の予約</button>
+      <button class="btn primary" id="newBtn">＋ 新規予約</button>
+    </div>
+    <p class="datelabel" id="dateLabel"></p>
+    <div id="view"></div>
+    <div class="legend">
+      <span><i style="background:#3451b2"></i>塗りつぶし＝自分の予約</span>
+      <span><i style="background:var(--closed);border:1px solid #ddd"></i>利用可能時間外</span>
+      <span><i style="background:var(--blocked);border:1px solid #f1b8b3"></i>利用不可</span>
+    </div>
+  </div>
+  <div id="notice" hidden></div>
+
+  <!-- ログイン（メールに届く 6 桁のコード） -->
+  <form id="login" class="login" hidden novalidate>
+    <h2>ログイン</h2>
+    <p class="msg" id="lMsg" hidden></p>
+    <div id="lStep1">
+      <label for="lEmail">メールアドレス</label>
+      <input type="email" id="lEmail" autocomplete="email" maxlength="254">
+      <button type="submit" class="btn primary">コードを送る</button>
+    </div>
+    <div id="lStep2" hidden>
+      <label for="lCode">メールに届いた6桁のコード</label>
+      <input type="text" id="lCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      <button type="submit" class="btn primary">ログイン</button>
+      <div class="sub"><button type="button" id="lBack">アドレスを入れ直す</button><button type="button" id="lResend">コードを再送</button></div>
+    </div>
+  </form>
+</div>
+
+<!-- 予約ダイアログ -->
+<dialog id="bookDlg">
+  <form id="bookForm" method="dialog">
+    <div class="dlg-h"><span tabindex="-1" autofocus>新規予約</span><button type="button" class="x" data-close>×</button></div>
+    <div class="dlg-b">
+      <div class="field" id="forField" hidden>
+        <label for="fFor">予約者（管理者のみ選べます）</label>
+        <select id="fFor"></select>
+      </div>
+      <div class="field">
+        <label for="fSpace">場所 <span class="req">*必須</span></label>
+        <select id="fSpace"></select>
+      </div>
+      <div class="field">
+        <label for="fStudent">生徒名 <span class="req">*必須</span></label>
+        <input type="text" id="fStudent" maxlength="50" placeholder="例：福田">
+      </div>
+      <div class="field">
+        <label for="fNote">メモ</label>
+        <input type="text" id="fNote" maxlength="200" placeholder="入力は任意です（例：中3 数学）">
+      </div>
+      <div class="field">
+        <label>時間 <span class="req">*必須</span></label>
+        <div class="timepair"><select id="fStart" aria-label="開始"></select><span>から</span><select id="fLen" aria-label="長さ"></select></div>
+        <div class="timepair" id="fEndRow" hidden><span>終了</span><select id="fEnd" aria-label="終了"></select></div>
+      </div>
+      <div class="field">
+        <label>日付を選択 <span class="req">*必須</span> <span class="req">※複数選択可</span></label>
+        <input type="hidden" id="fDate">
+        <div class="cal" id="fCal"></div>
+      </div>
+      <p class="selcount" id="fCount"></p>
+      <div class="hint warn" id="fHint" hidden></div>
+    </div>
+    <div class="dlg-f">
+      <button type="button" class="btn" data-close>キャンセル</button>
+      <button type="submit" class="btn primary" id="fSubmit">予約する</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 自分の予約一覧 -->
+<dialog id="mineDlg" class="wide">
+  <div class="dlg-h"><span id="mTitle" tabindex="-1" autofocus>自分の予約</span><button type="button" class="x" data-close>×</button></div>
+  <div class="mine-bar">
+    <div class="seg" id="mGroup"><button data-g="date" class="on">日付ごと</button><button data-g="week">週ごと</button><button data-g="student">生徒ごと</button></div>
+    <select id="mWho" hidden></select>
+    <label class="mpast"><input type="checkbox" id="mPast"> 過去30日も表示</label>
+  </div>
+  <div class="dlg-b" id="mBody"></div>
+</dialog>
+
+<!-- 予約の詳細 -->
+<dialog id="detailDlg">
+  <div class="dlg-h"><span id="dTitle" tabindex="-1" autofocus>予約</span><button type="button" class="x" data-close>×</button></div>
+  <div class="dlg-b"><dl class="kv" id="dBody"></dl></div>
+  <div class="dlg-f" id="dFoot"></div>
+</dialog>
+
+<!-- 確認 -->
+<dialog id="confirmDlg">
+  <div class="dlg-h"><span id="cTitle" tabindex="-1" autofocus>確認</span></div>
+  <div class="dlg-b" id="cBody"></div>
+  <div class="dlg-f" id="cFoot"></div>
+</dialog>
+
+<!-- 管理 -->
+<dialog id="adminDlg" class="wider">
+  <div class="dlg-h"><span tabindex="-1" autofocus>管理</span><button type="button" class="x" data-close>×</button></div>
+  <div class="tabs">
+    <button data-tab="settings" class="on">設定</button><button data-tab="users">利用者</button>
+    <button data-tab="places">校舎・場所</button><button data-tab="blocks">利用制限</button>
+  </div>
+  <div class="dlg-b">
+    <div id="tabSettings">
+      <div class="field"><label for="sTitle">タイトル</label><input type="text" id="sTitle"></div>
+      <div class="field">
+        <label for="sWindow">予約可能日数</label>
+        <input type="number" id="sWindow" min="1" max="365">
+        <div class="help">何日先まで講師が予約できるか（管理者は対象外）</div>
+      </div>
+      <!-- メール通知（プロトタイプ版では隠す） -->
+      <div id="mailFields">
+        <div class="field"><label class="inline"><input type="checkbox" id="sMail"> 予約・取消のたびにメールで知らせる</label></div>
+        <div class="field">
+          <label class="inline"><input type="checkbox" id="sNotifyOn"> 管理者にCCで通知する</label>
+          <input type="text" id="sNotify" placeholder="admin@example.com, sub@example.com" style="margin-top:6px">
+          <div class="help">コンマ（,）で区切ると複数入れられます</div>
+        </div>
+        <div class="field">
+          <label for="sDigest">管理者への通知のしかた</label>
+          <select id="sDigest"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sAppUrl">講師用URL</label>
+        <input type="text" id="sAppUrl" placeholder="https://〇〇.github.io/yoyaku/">
+      </div>
+      <button class="btn primary" id="sSave">設定を保存</button>
+    </div>
+    <!-- 校舎・場所：中身は renderPlaces() が作る -->
+    <div id="tabPlaces" hidden></div>
+    <!-- 利用制限：中身は renderBlocks() が作る -->
+    <div id="tabBlocks" hidden></div>
+    <div id="tabUsers" hidden>
+      <table class="users"><thead><tr><th>名前</th><th>メール</th><th>権限</th><th>指導校舎</th><th>最終利用</th><th></th></tr></thead><tbody id="uList"></tbody></table>
+      <div class="hint" style="margin-bottom:8px"><b id="uFormTitle">利用者を追加</b>（ログインに使うメールアドレス）</div>
+      <div class="two">
+        <div class="field"><label for="uName">名前</label><input type="text" id="uName"></div>
+        <div class="field"><label for="uEmail">メールアドレス</label><input type="email" id="uEmail"></div>
+      </div>
+      <div class="two">
+        <div class="field"><label for="uRole">権限</label><select id="uRole"><option value="teacher">講師</option><option value="admin">管理者</option></select></div>
+        <div class="field"><label>&nbsp;</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uActive" checked> 有効</label></div>
+      </div>
+      <div class="field" id="uCampusField">
+        <label>指導校舎（講師が見られる校舎。どれも選ばないと全校舎）</label>
+        <div class="checks" id="uCampuses"></div>
+      </div>
+      <button class="btn primary" id="uSave">保存</button>
+      <button class="btn" id="uClear">クリア</button>
+
+      <details class="bulk">
+        <summary>まとめて追加（Excel・スプレッドシートから貼り付け）</summary>
+        <div class="help">「名前」「メールアドレス」「権限（管理者／講師。省略すると講師）」「指導校舎（校舎名を「、」で区切る。省略すると全校舎）」の列を、そのまま貼り付けてください。見出しの行があっても大丈夫です。すでに登録されている人は上書きします。</div>
+        <textarea id="uBulk" rows="6" placeholder="福田&#9;fukuchan@example.jp&#9;講師&#9;本校、駅前校&#10;鈴木&#9;suzuka-F1@example.jp&#9;講師&#9;本校&#10;佐藤&#9;satomochimochi@example.com&#9;管理者"></textarea>
+        <div class="help" id="uBulkInfo"></div>
+        <div class="adm-actions">
+          <button class="btn" id="uCopy">今の一覧をコピー（Excel に貼れる形）</button>
+          <button class="btn primary" id="uBulkSave" disabled>取り込む</button>
+        </div>
+      </details>
+    </div>
+  </div>
+</dialog>
+
+<div id="loading" hidden><div class="spin"></div></div>
+<div id="toast" hidden></div>
+
+<script>window.API_URL = "https://script.google.com/macros/s/AKfycbxii6Pw7GXblMdgJ1qe254O14rcFvEA0ccXTCEGT3SJg9VTNjISj-xh0EdJsfn9huly/exec";</script>
+<script>
+'use strict';
+// ================= 小道具 =================
+const $ = s => document.querySelector(s);
+const WJ = ['日', '月', '火', '水', '木', '金', '土'];
+const pad = n => (n < 10 ? '0' : '') + n;
+const toMin = t => { const p = String(t).split(':'); return +p[0] * 60 + +p[1]; };
+const toHM = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const ymdUtc = d => { const p = d.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };
+const utcYmd = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+const addDays = (d, n) => utcYmd(ymdUtc(d) + n * 86400000);
+const dayDiff = (a, b) => Math.round((ymdUtc(b) - ymdUtc(a)) / 86400000);
+const wday = d => new Date(ymdUtc(d)).getUTCDay();
+const isWeekend = d => { const w = wday(d); return w === 0 || w === 6; };
+const fmtJa = d => { const p = d.split('-'); return +p[1] + '/' + +p[2] + '(' + WJ[wday(d)] + ')'; };
+const fmtJaLong = d => { const p = d.split('-'); return p[0] + '年' + +p[1] + '月' + +p[2] + '日（' + WJ[wday(d)] + '）'; };
+const weekStart = d => addDays(d, -((wday(d) + 6) % 7)); // 月曜はじまり
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function openHours(room, d) {
+  const s = isWeekend(d) ? room.weekendStart : room.weekdayStart;
+  const e = isWeekend(d) ? room.weekendEnd : room.weekdayEnd;
+  return s && e ? { start: toMin(s), end: toMin(e) } : null;
+}
+/** 講師名(生徒名90分) */
+const label = b => b.name + '(' + (b.student || '') + (toMin(b.end) - toMin(b.start)) + '分)';
+/** 新しい予約の長さ（校舎の標準の授業時間。管理画面の「校舎・場所」で変えられる） */
+const lessonLen = () => (S.campus && S.campus.lessonMinutes) || 90;
+/** 予約時間の候補（分）。管理画面の「校舎・場所」で決める。標準の授業時間は必ず入る */
+const lengthChoices = () => (S.campus && S.campus.durations && S.campus.durations.length) ? S.campus.durations : [lessonLen()];
+const hoursText = r => '平日 ' + (r.weekdayStart ? r.weekdayStart + '〜' + r.weekdayEnd : 'なし') +
+  ' / 土日 ' + (r.weekendStart ? r.weekendStart + '〜' + r.weekendEnd : 'なし');
+
+// ================= サーバー呼び出し =================
+// ログインの鍵はこの端末のブラウザに保存する（ページを閉じても残る）
+const TOKEN_KEY = 'yoyaku.session', EMAIL_KEY = 'yoyaku.email', PENDING_KEY = 'yoyaku.pendingCode';
+const saved = {
+  get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+};
+const getToken = () => saved.get(TOKEN_KEY);
+function callApi(action, payload) {
+  return new Promise((resolve, reject) => {
+    const done = out => (out && out.ok) ? resolve(out.data) : reject(out || { error: '不明なエラーです' });
+    if (window.google && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(done)
+        .withFailureHandler(e => reject({ error: (e && e.message) || String(e) }))
+        .api(action, payload || {}, getToken());
+    } else if (window.API_URL) {
+      // 別の場所に置いた画面：Apps Script の doPost を直接呼ぶ。Google の Cookie は付けない（credentials: 'omit'）。
+      // text/plain で送ると、ブラウザの事前確認（CORS プリフライト）が要らない
+      fetch(window.API_URL, {
+        method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload || {}, token: getToken() })
+      }).then(r => r.json()).then(done, () => reject({ error: 'サーバーに接続できません。通信状態を確かめて、もう一度試してください' }));
+    } else if (window.MockApi) {
+      window.MockApi.call(action, payload || {}, getToken()).then(done, e => reject({ error: String(e) }));
+    } else {
+      reject({ error: 'サーバーに接続できません' });
+    }
+  });
+}
+let busy = 0;
+const FAIL = Symbol('fail');
+async function run(fn) {
+  busy++; $('#loading').hidden = false;
+  try { return await fn(); }
+  catch (e) {
+    if (e && (e.code === 'LOGIN_REQUIRED' || e.code === 'NOT_REGISTERED')) {
+      saved.set(TOKEN_KEY, '');
+      showLogin(e.code === 'NOT_REGISTERED' ? e.error : 'ログインが切れました。もう一度ログインしてください', true);
+    } else toast((e && e.error) || String(e), true);
+    return FAIL;
+  } finally { if (--busy <= 0) { busy = 0; $('#loading').hidden = true; } }
+}
+let toastTimer;
+function toast(msg, err) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = err ? 'err' : ''; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, err ? 6000 : 3500);
+}
+function showNotice(msg) {
+  $('#main').hidden = true;
+  const n = $('#notice'); n.hidden = false;
+  n.innerHTML = '<div class="notice">' + esc(msg) + '</div>';
+}
+
+// ================= 状態 =================
+const S = { me: null, settings: null, campuses: [], campus: null, rooms: [], spaces: [], blocks: [], users: [],
+  today: '', nowMin: 0, view: 'day', date: '', cache: {}, occ: null };
+const roomOf = sp => S.rooms.find(r => r.id === sp.roomId) || { name: '', weekdayStart: '', weekdayEnd: '', weekendStart: '', weekendEnd: '' };
+const spaceById = id => S.spaces.find(s => s.id === id);
+const maxDate = () => addDays(S.today, S.settings.windowDays);
+
+/** URL の ?campus= を読む（Apps Script の画面では google.script.url から読む） */
+function campusParam() {
+  return new Promise(resolve => {
+    if (window.google && google.script && google.script.url) {
+      google.script.url.getLocation(loc => resolve((loc.parameter && loc.parameter.campus) || ''));
+    } else {
+      resolve(new URLSearchParams(location.search).get('campus') || '');
+    }
+  });
+}
+
+/** 最初の読み込み。campusId を省略すると URL の ?campus= を使う */
+async function init(campusId) {
+  if (campusId === undefined) campusId = await campusParam();
+  if (!getToken()) return showLogin();
+  const data = await run(() => callApi('init', { campus: campusId }));
+  if (data === FAIL) return;
+  Object.assign(S, { me: data.me, settings: data.settings, features: data.features, users: data.users || [], campuses: data.campuses,
+    today: data.today, nowMin: data.nowMin });
+  if (!S.date) {
+    S.date = data.today;
+    try { const v = localStorage.getItem('yoyaku.view'); if (v === 'day' || v === 'week') S.view = v; } catch (e) {}
+  }
+  $('#title').textContent = S.settings.title;
+  $('#who').innerHTML = esc(S.me.name) + (S.me.isAdmin ? ' <span class="badge">管理者</span>' : '');
+  $('#adminBtn').hidden = !S.me.isAdmin;
+  $('#logoutBtn').hidden = false;
+  $('#login').hidden = true;
+  if (!data.campus) return showCampusPicker();
+
+  Object.assign(S, { campus: data.campus, rooms: data.rooms, spaces: data.spaces, blocks: data.blocks, cache: {}, occ: null });
+  showCampusSwitch();
+  $('#notice').hidden = true;
+  $('#main').hidden = false;
+  await refresh();
+}
+
+// ================= ログイン =================
+/** ログイン画面を出す。msg は上に出す一言 */
+function showLogin(msg, isErr) {
+  for (const id of ['#main', '#notice', '#campusName', '#campusSel', '#adminBtn', '#logoutBtn']) $(id).hidden = true;
+  $('#who').textContent = '';
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('#lEmail').value = saved.get(EMAIL_KEY);
+  $('#login').hidden = false;
+  // スマホでメールを見に行って戻ると、ページが読み込み直されることがある。
+  // コードを送ってから10分以内なら、コードを入れる画面から続ける
+  const p = pendingCode();
+  if (p && !msg) {
+    $('#lEmail').value = p.email;
+    $('#lCode').value = '';
+    return loginStep(2, p.email + ' に送ったコードを入れてください。');
+  }
+  loginStep(1, msg, isErr);
+}
+/** 送ったばかりのコード（{ email, at }）。10分たったもの・ないときは null */
+function pendingCode() {
+  try {
+    const p = JSON.parse(saved.get(PENDING_KEY) || 'null');
+    return p && p.email && Date.now() - p.at < 10 * 60000 ? p : null;
+  } catch (e) { return null; }
+}
+function loginStep(n, msg, isErr) {
+  $('#lStep1').hidden = n !== 1;
+  $('#lStep2').hidden = n !== 2;
+  $('#lMsg').hidden = !msg;
+  $('#lMsg').textContent = msg || '';
+  $('#lMsg').className = 'msg' + (isErr ? ' err' : '');
+  (n === 1 ? $('#lEmail') : $('#lCode')).focus();
+}
+/** ログインした端末の目安（「ログイン」シートの「端末」欄） */
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' :
+    /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'その他';
+  const br = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return os + (br ? ' / ' + br : '');
+}
+async function sendCode() {
+  const email = $('#lEmail').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+$/.test(email)) return loginStep(1, 'メールアドレスを正しく入れてください', true);
+  const res = await run(() => callApi('authRequestCode', { email: email }));
+  if (res === FAIL) return;
+  saved.set(EMAIL_KEY, email);
+  saved.set(PENDING_KEY, JSON.stringify({ email: email, at: Date.now() }));
+  $('#lCode').value = '';
+  loginStep(2, email + ' が登録されていれば、コードを送りました。');
+}
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('#lStep1').hidden) return sendCode();
+  const code = $('#lCode').value.replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) return loginStep(2, '6桁の数字を入れてください', true);
+  const res = await run(() => callApi('authVerifyCode', { email: saved.get(EMAIL_KEY), code: code, device: deviceLabel() }));
+  if (res === FAIL) { $('#lCode').select(); return; }
+  saved.set(TOKEN_KEY, res.token);
+  saved.set(PENDING_KEY, '');
+  $('#login').hidden = true;
+  init();
+};
+$('#lBack').onclick = () => { saved.set(PENDING_KEY, ''); loginStep(1); };
+$('#lResend').onclick = sendCode;
+$('#logoutBtn').onclick = async () => {
+  const ok = await ask('ログアウト', 'ログアウトしますか？<br>次に使うときは、メールに届くコードでもう一度ログインします。', 'ログアウト');
+  if (!ok) return;
+  await run(() => callApi('authLogout'));
+  saved.set(TOKEN_KEY, '');
+  showLogin('ログアウトしました');
+};
+
+/** 校舎を選ぶ画面（URL に校舎の指定がなく、校舎が複数あるとき） */
+function showCampusPicker() {
+  $('#main').hidden = true;
+  $('#campusName').hidden = $('#campusSel').hidden = true;
+  const n = $('#notice'); n.hidden = false;
+  n.innerHTML = S.campuses.length
+    ? '<div class="notice"><b>校舎を選んでください</b><div class="campus-list">' +
+      S.campuses.map(c => '<button class="btn" data-campus="' + esc(c.id) + '">' + esc(c.name) + '</button>').join('') +
+      '</div><div class="help">校舎ごとのリンクから開くと、この画面は出ません。</div></div>'
+    : '<div class="notice">校舎がまだありません。' + (S.me.isAdmin ? '「⚙ 管理 → 校舎・場所」から追加してください。' : '管理者に連絡してください。') + '</div>';
+}
+$('#notice').addEventListener('click', e => {
+  const b = e.target.closest('[data-campus]');
+  if (b) init(b.dataset.campus);
+});
+/** 見出しの校舎：使える校舎が複数ならプルダウンで切り替え、1つなら名前だけ出す */
+function showCampusSwitch() {
+  const multi = S.campuses.length > 1;
+  $('#campusName').hidden = multi;
+  $('#campusName').textContent = '🏫 ' + S.campus.name;
+  const sel = $('#campusSel');
+  sel.hidden = !multi;
+  sel.innerHTML = S.campuses.map(c => '<option value="' + esc(c.id) + '">🏫 ' + esc(c.name) + '</option>').join('');
+  sel.value = S.campus.id;
+}
+$('#campusSel').onchange = e => init(e.target.value);
+
+async function refresh(force) {
+  if (force) { S.cache = {}; S.occ = null; }
+  const ws = weekStart(S.date);
+  if (!S.cache[ws]) {
+    const list = await run(() => callApi('list', { campus: S.campus.id, from: ws, to: addDays(ws, 6) }));
+    if (list === FAIL) return;
+    S.cache[ws] = list;
+  }
+  render();
+}
+const bookingsOn = d => (S.cache[weekStart(d)] || []).filter(b => b.date === d);
+
+// ================= 利用制限 =================
+/** その場所にかかる利用制限（場所そのもの・教室全体・校舎全体） */
+function blocksOf(sp) {
+  const room = roomOf(sp);
+  return S.blocks.filter(b => (b.targetType === 'space' && b.targetId === sp.id) ||
+    (b.targetType === 'room' && b.targetId === room.id) || (b.targetType === 'campus' && b.targetId === room.campusId));
+}
+const blocksOn = (sp, d) => blocksOf(sp).filter(b => d >= b.from && d <= b.to);
+/** その日の [s, e) にかかる利用制限（なければ null）。時刻が空の制限は終日 */
+const blockAt = (sp, d, s, e) => blocksOn(sp, d).find(b => !b.start || (toMin(b.start) < e && s < toMin(b.end))) || null;
+const blockText = b => (b.start ? b.start + '〜' + b.end : '終日') + ' 利用不可' + (b.reason ? '（' + b.reason + '）' : '');
+
+// ================= 描画 =================
+function render() {
+  $('#dateInput').value = S.date;
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  const phone = phoneMq.matches;
+  if (S.view === 'day') {
+    $('#dateLabel').textContent = fmtJaLong(S.date) + (S.date === S.today ? '・今日' : '');
+    renderDay();
+  } else {
+    const ws = weekStart(S.date);
+    $('#dateLabel').textContent = fmtJaLong(ws) + ' 〜 ' + fmtJa(addDays(ws, 6));
+    if (phone) renderWeekList(); else renderWeek();
+  }
+}
+
+function assignLanes(items) {
+  const ends = [];
+  items.sort((a, b) => toMin(a.start) - toMin(b.start) || toMin(a.end) - toMin(b.end)).forEach(b => {
+    const s = toMin(b.start);
+    let i = ends.findIndex(e => e <= s);
+    if (i < 0) { i = ends.length; ends.push(0); }
+    ends[i] = toMin(b.end); b._lane = i;
+  });
+  return ends.length;
+}
+
+function renderDay() {
+  const d = S.date, list = bookingsOn(d);
+  let rs = 24 * 60, re = 0;
+  S.rooms.forEach(r => { const oh = openHours(r, d); if (oh) { rs = Math.min(rs, oh.start); re = Math.max(re, oh.end); } });
+  list.forEach(b => { rs = Math.min(rs, toMin(b.start)); re = Math.max(re, toMin(b.end)); });
+  if (re <= rs) { rs = 10 * 60; re = 22 * 60; }
+  // 時間外（斜線）にも予約できるよう、前後に1時間ずつ余白を取る
+  rs = Math.max(0, Math.floor(rs / 60) * 60 - 60); re = Math.min(24 * 60, Math.ceil(re / 60) * 60 + 60);
+  const hours = (re - rs) / 60;
+  const pct = m => ((m - rs) / (re - rs) * 100) + '%';
+  const LANE = 32;
+
+  let h = '<div class="scroll"><div class="day" style="--hours:' + hours + ';min-width:' + (150 + hours * 66) + 'px">';
+  h += '<div class="day-head"><div class="corner">場所</div><div class="hours">';
+  for (let m = rs; m < re; m += 60) h += '<span style="left:' + pct(m) + '">' + (m / 60) + ':00</span>';
+  h += '</div></div>';
+
+  S.spaces.forEach(sp => {
+    const room = roomOf(sp), oh = openHours(room, d);
+    const items = list.filter(b => b.spaceId === sp.id).map(b => Object.assign({}, b));
+    const lanes = Math.max(sp.capacity, assignLanes(items));
+    h += '<div class="row"><div class="label" style="--c:' + esc(sp.color) + '"><small>' + esc(room.name) + '</small><b>' +
+      esc(sp.name) + '</b><em>最大' + sp.capacity + '組</em></div>';
+    h += '<div class="track" data-space="' + esc(sp.id) + '" data-rs="' + rs + '" data-re="' + re + '" style="min-height:' + (lanes * LANE + 6) + 'px">';
+    if (!oh) h += '<div class="closed" style="left:0;right:0"></div>';
+    else {
+      if (oh.start > rs) h += '<div class="closed" style="left:0;width:' + pct(oh.start) + '"></div>';
+      if (oh.end < re) h += '<div class="closed" style="left:' + pct(oh.end) + ';right:0"></div>';
+    }
+    blocksOn(sp, d).forEach(b => {
+      const s = b.start ? Math.max(rs, toMin(b.start)) : rs, e = b.start ? Math.min(re, toMin(b.end)) : re;
+      if (s < e) {
+        h += '<div class="blocked" style="left:' + pct(s) + ';width:' + ((e - s) / (re - rs) * 100) + '%" title="' +
+          esc(blockText(b)) + '"><span>' + esc(blockText(b)) + '</span></div>';
+      }
+    });
+    items.forEach(b => {
+      const s = toMin(b.start), e = toMin(b.end);
+      h += '<div class="blk' + (b.mine ? ' mine' : '') + '" data-id="' + esc(b.id) + '" title="' +
+        esc(b.start + '–' + b.end + ' ' + label(b) + (b.note ? ' / ' + b.note : '')) + '" style="--c:' + esc(sp.color) +
+        ';left:calc(' + pct(s) + ' + 1px);width:calc(' + ((e - s) / (re - rs) * 100) + '% - 2px);top:' + (4 + b._lane * LANE) + 'px">' +
+        '<b>' + esc(label(b)) + '</b></div>';
+    });
+    if (d === S.today && S.nowMin >= rs && S.nowMin <= re) h += '<div class="now" style="left:' + pct(S.nowMin) + '"></div>';
+    h += '</div></div>';
+  });
+  h += '</div></div>';
+
+  // 同じ日を描き直すときは横スクロール位置を保つ。別の日を開いたときは見たい時刻まで自動で動かす
+  const old = $('#view .scroll');
+  const keep = old && old.querySelector('.day') && dayScrollDate === d ? old.scrollLeft : null;
+  $('#view').innerHTML = h;
+  const sc = $('#view .scroll');
+  if (keep !== null) sc.scrollLeft = keep;
+  else {
+    let target = 24 * 60;
+    S.rooms.forEach(r => { const oh = openHours(r, d); if (oh) target = Math.min(target, oh.start); });
+    if (target === 24 * 60) target = rs;
+    if (d === S.today) target = Math.max(target, S.nowMin - 60);
+    target = Math.max(rs, target - 30);
+    const day = sc.querySelector('.day'), lab = day.querySelector('.label');
+    const trackW = day.offsetWidth - (lab ? lab.offsetWidth : 0);
+    sc.scrollLeft = (target - rs) / (re - rs) * trackW;
+  }
+  dayScrollDate = d;
+}
+let dayScrollDate = '';
+
+const phoneMq = window.matchMedia('(max-width: 640px)');
+phoneMq.addEventListener('change', () => { if (S.me && S.view === 'week') render(); });
+
+/** その日にかかる利用制限と、その対象の名前（校舎全体・◯◯教室全体・場所名） */
+function blocksToday(d) {
+  return S.blocks.filter(b => d >= b.from && d <= b.to).map(b => ({
+    block: b,
+    target: b.targetType === 'campus' ? '校舎全体'
+      : b.targetType === 'room' ? ((S.rooms.find(r => r.id === b.targetId) || {}).name || '') + '全体'
+      : (spaceById(b.targetId) || {}).name || ''
+  }));
+}
+
+/** スマホ用の週表示：日ごとの縦の一覧 */
+function renderWeekList() {
+  const ws = weekStart(S.date);
+  let h = '<div class="wlist">';
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(ws, i), w = wday(d);
+    const items = bookingsOn(d).slice().sort((a, b) => toMin(a.start) - toMin(b.start) ||
+      S.spaces.findIndex(s => s.id === a.spaceId) - S.spaces.findIndex(s => s.id === b.spaceId));
+    const canAdd = S.me.isAdmin || (d >= S.today && d <= maxDate());
+    h += '<section class="wday' + (d < S.today ? ' past' : '') + '"><div class="wday-h' + (d === S.today ? ' today' : '') + '">' +
+      '<span data-goday="' + d + '" class="' + (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + '">' + fmtJa(d) +
+      (d === S.today ? ' <span class="badge">今日</span>' : '') + ' <small>›</small></span>' +
+      (canAdd ? '<button class="btn add" data-adddate="' + d + '">＋ 予約</button>' : '') + '</div>';
+    blocksToday(d).forEach(x => { h += '<div class="wblock">⛔ ' + esc(x.target) + '：' + esc(blockText(x.block)) + '</div>'; });
+    if (!items.length) h += '<div class="wempty">予約なし</div>';
+    items.forEach(b => {
+      const sp = spaceById(b.spaceId) || { name: b.spaceId, color: '#999', roomId: '' };
+      h += '<div class="witem' + (b.mine ? ' mine' : '') + '" data-id="' + esc(b.id) + '" style="--c:' + esc(sp.color) + '">' +
+        '<span class="t">' + esc(b.start) + '<br>' + esc(b.end) + '</span>' +
+        '<span><span class="n">' + esc(label(b)) + '</span><br><span class="s">' + esc(roomOf(sp).name) + ' / ' + esc(sp.name) + '</span></span></div>';
+    });
+    h += '</section>';
+  }
+  h += '</div>';
+  $('#view').innerHTML = h;
+}
+
+function renderWeek() {
+  const ws = weekStart(S.date);
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(ws, i));
+  let h = '<div class="scroll"><table class="week"><thead><tr><th class="corner">場所</th>';
+  days.forEach(d => {
+    const w = wday(d);
+    h += '<th data-date="' + d + '" class="' + (w === 6 ? 'sat ' : w === 0 ? 'sun ' : '') + (d === S.today ? 'today' : '') +
+      '" title="この日の詳細を見る">' + fmtJa(d) + '</th>';
+  });
+  h += '</tr></thead><tbody>';
+  S.spaces.forEach(sp => {
+    const room = roomOf(sp);
+    h += '<tr><th class="wl" style="--c:' + esc(sp.color) + '"><small>' + esc(room.name) + '</small><b>' + esc(sp.name) +
+      '</b><em>最大' + sp.capacity + '組</em></th>';
+    days.forEach(d => {
+      const oh = openHours(room, d);
+      const items = bookingsOn(d).filter(b => b.spaceId === sp.id).sort((a, b) => toMin(a.start) - toMin(b.start));
+      const blks = blocksOn(sp, d);
+      const allDay = blks.some(b => !b.start);
+      h += '<td data-space="' + esc(sp.id) + '" data-date="' + d + '" class="' + (d === S.today ? 'today ' : '') +
+        (allDay ? 'blockedday' : !oh && !items.length ? 'closedday' : '') + '">';
+      blks.forEach(b => { h += '<div class="chip blockchip">' + esc(blockText(b)) + '</div>'; });
+      items.forEach(b => {
+        h += '<div class="chip' + (b.mine ? ' mine' : '') + '" data-id="' + esc(b.id) + '" style="--c:' + esc(sp.color) + '">' +
+          esc(b.start) + '–' + esc(b.end) + '<br><b>' + esc(label(b)) + '</b></div>';
+      });
+      h += '</td>';
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table></div>';
+  $('#view').innerHTML = h;
+}
+
+// ================= 操作 =================
+function go(d) { S.date = d; refresh(); }
+$('#prevBtn').onclick = () => go(addDays(S.date, S.view === 'day' ? -1 : -7));
+$('#nextBtn').onclick = () => go(addDays(S.date, S.view === 'day' ? 1 : 7));
+$('#todayBtn').onclick = () => go(S.today);
+$('#dateInput').onchange = e => { if (e.target.value) go(e.target.value); };
+$('#viewSeg').onclick = e => {
+  const v = e.target.dataset.view; if (!v) return;
+  S.view = v; try { localStorage.setItem('yoyaku.view', v); } catch (err) {}
+  render();
+};
+$('#newBtn').onclick = () => openNew({});
+
+
+$('#view').addEventListener('click', e => {
+  const blk = e.target.closest('.blk, .chip, .witem');
+  if (blk) return openDetail(blk.dataset.id);
+  const go1 = e.target.closest('[data-goday]');
+  if (go1) { S.view = 'day'; return go(go1.dataset.goday); }
+  const add = e.target.closest('[data-adddate]');
+  if (add) return openNew({ date: add.dataset.adddate });
+  const th = e.target.closest('thead th[data-date]');
+  if (th) { S.view = 'day'; return go(th.dataset.date); }
+  if (e.target.closest('.track')) return; // 日表示はダブルクリック・ドラッグで予約
+  const td = e.target.closest('td[data-space]');
+  if (td && !td.classList.contains('closedday') && !td.classList.contains('blockedday')) {
+    openNew({ spaceId: td.dataset.space, date: td.dataset.date });
+  }
+});
+
+// ---- 日表示：ダブルクリックで標準の授業時間、ドラッグで30分刻みの範囲選択 ----
+function minuteAt(track, clientX) {
+  const rect = track.getBoundingClientRect();
+  const rs = +track.dataset.rs, re = +track.dataset.re;
+  return Math.max(rs, Math.min(re, rs + (clientX - rect.left) / rect.width * (re - rs)));
+}
+function dragRange(d, m) {
+  const slot = S.settings.slotMinutes;
+  let s, e;
+  if (m >= d.a) { s = d.a; e = Math.max(d.a + slot, Math.ceil(m / slot) * slot); }
+  else { s = Math.floor(m / slot) * slot; e = d.a + slot; }
+  return { s: Math.max(s, d.rs), e: Math.min(e, d.re) };
+}
+function showSel(track, r) {
+  let sel = track.querySelector('.sel');
+  if (!sel) { sel = document.createElement('div'); sel.className = 'sel'; track.appendChild(sel); }
+  const rs = +track.dataset.rs, re = +track.dataset.re;
+  sel.style.left = ((r.s - rs) / (re - rs) * 100) + '%';
+  sel.style.width = ((r.e - r.s) / (re - rs) * 100) + '%';
+  sel.textContent = toHM(r.s) + '–' + toHM(r.e) + '（' + (r.e - r.s) + '分）';
+}
+function openDefault(track, clientX) {
+  const slot = S.settings.slotMinutes;
+  const s = Math.floor(minuteAt(track, clientX) / slot) * slot;
+  openNew({ spaceId: track.dataset.space, date: S.date, start: toHM(s), end: toHM(Math.min(24 * 60, s + lessonLen())) });
+}
+let drag = null;
+$('#view').addEventListener('pointerdown', e => {
+  const track = e.target.closest('.track');
+  if (!track || e.target.closest('.blk') || e.button !== 0) return;
+  if (e.pointerType === 'touch') { drag = { touch: true, track, x: e.clientX, y: e.clientY }; return; }
+  const slot = S.settings.slotMinutes;
+  drag = { track, a: Math.floor(minuteAt(track, e.clientX) / slot) * slot, rs: +track.dataset.rs, re: +track.dataset.re,
+    x: e.clientX, moved: false };
+  track.setPointerCapture(e.pointerId);
+});
+// マウスを合わせた30分のマスを暗くする
+let hovTrack = null;
+function clearHover() {
+  if (hovTrack) { const h = hovTrack.querySelector('.hov'); if (h) h.remove(); hovTrack = null; }
+}
+$('#view').addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || drag) return;
+  const track = e.target.closest('.track');
+  if (!track || e.target.closest('.blk')) return clearHover();
+  if (hovTrack !== track) clearHover();
+  hovTrack = track;
+  let h = track.querySelector('.hov');
+  if (!h) { h = document.createElement('div'); h.className = 'hov'; track.appendChild(h); }
+  const slot = S.settings.slotMinutes, rs = +track.dataset.rs, re = +track.dataset.re;
+  const s = Math.min(re - slot, Math.floor(minuteAt(track, e.clientX) / slot) * slot);
+  h.style.left = ((s - rs) / (re - rs) * 100) + '%';
+  h.style.width = (slot / (re - rs) * 100) + '%';
+  track.title = toHM(s) + '〜';
+});
+$('#view').addEventListener('pointerleave', clearHover);
+$('#view').addEventListener('pointerdown', clearHover);
+$('#view').addEventListener('pointermove', e => {
+  if (!drag || drag.touch) return;
+  if (!drag.moved && Math.abs(e.clientX - drag.x) < 5) return;
+  drag.moved = true;
+  showSel(drag.track, dragRange(drag, minuteAt(drag.track, e.clientX)));
+});
+$('#view').addEventListener('pointerup', e => {
+  const d = drag; drag = null;
+  if (!d) return;
+  if (d.touch) { // スマホはタップで標準の授業時間
+    if (Math.abs(e.clientX - d.x) < 8 && Math.abs(e.clientY - d.y) < 8) openDefault(d.track, e.clientX);
+    return;
+  }
+  if (!d.moved) return;
+  const r = dragRange(d, minuteAt(d.track, e.clientX));
+  const range = { spaceId: d.track.dataset.space, date: S.date, start: toHM(r.s), end: toHM(r.e) };
+  // 管理者は、選んだ範囲を予約にするか利用制限にするか選べる（選ぶ間は範囲を表示したままにする）
+  if (S.me.isAdmin) return chooseDragAction(range, d.track);
+  const sel = d.track.querySelector('.sel'); if (sel) sel.remove();
+  openNew(range);
+});
+$('#view').addEventListener('pointercancel', () => {
+  if (drag && !drag.touch) { const sel = drag.track.querySelector('.sel'); if (sel) sel.remove(); }
+  drag = null;
+});
+$('#view').addEventListener('dblclick', e => {
+  const track = e.target.closest('.track');
+  if (!track || e.target.closest('.blk')) return;
+  openDefault(track, e.clientX);
+});
+
+document.querySelectorAll('dialog [data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+// ---- 管理者：ドラッグした範囲を予約か利用制限に ----
+async function chooseDragAction(range, track) {
+  const sp = spaceById(range.spaceId);
+  const what = esc(fmtJaLong(range.date) + ' ' + range.start + '〜' + range.end + '　' + sp.name);
+  const act = await choose('選んだ範囲', '<p>' + what + '</p>', [
+    { label: 'やめる', value: null },
+    { label: '利用制限にする', value: 'block', danger: true },
+    { label: '予約する', value: 'book', primary: true }
+  ]);
+  const sel = track.querySelector('.sel'); if (sel) sel.remove();
+  if (act === 'book') return openNew(range);
+  if (act !== 'block') return;
+
+  const ok = await ask('利用制限を追加', '<p>' + what + ' を使えなくします。</p>' +
+    '<div class="field"><label for="dragReason">理由</label><input type="text" id="dragReason" maxlength="50" placeholder="例：模試で使用、点検"></div>',
+    '利用制限を追加', 'やめる');
+  if (!ok) return;
+  const res = await run(() => callApi('adminAddBlock', {
+    targetType: 'space', targetId: sp.id, from: range.date, to: range.date,
+    allDay: false, start: range.start, end: range.end, reason: $('#dragReason').value
+  }));
+  if (res === FAIL) return;
+  if (AD.structure) AD.structure = res.structure;
+  await init(S.campus.id);
+  toast('利用制限を追加しました');
+  if (res.affected.length) {
+    await ask('すでに入っている予約があります',
+      '<p>次の予約はこの利用制限にかかりますが、自動では取り消していません。必要なら取り消してください。</p><ul class="conf-list">' +
+      res.affected.map(b => '<li>' + esc(fmtJa(b.date) + ' ' + b.start + '〜' + b.end + ' ' + label(b)) + '</li>').join('') + '</ul>',
+      null, '閉じる');
+  }
+}
+
+// ---- 確認ダイアログ ----
+/**
+ * ボタンを並べて選んでもらう。buttons = [{ label, value, primary?, danger? }]。
+ * 押したボタンの value を返す（Esc で閉じたら null）
+ */
+function choose(title, html, buttons) {
+  return new Promise(resolve => {
+    const dlg = $('#confirmDlg');
+    $('#cTitle').textContent = title;
+    $('#cBody').innerHTML = html;
+    const foot = $('#cFoot');
+    foot.innerHTML = buttons.map((b, i) => '<button type="button" class="btn' + (b.primary ? ' primary' : '') +
+      (b.danger ? ' danger' : '') + '" data-i="' + i + '">' + esc(b.label) + '</button>').join('');
+    foot.onclick = e => {
+      const i = e.target.dataset.i; if (i === undefined) return;
+      dlg.close(); resolve(buttons[i].value);
+    };
+    dlg.oncancel = () => resolve(null);
+    dlg.showModal();
+  });
+}
+/** はい／いいえの確認。yes に null を渡すと「閉じる」だけのお知らせになる。はいなら true */
+function ask(title, html, yes, no) {
+  const buttons = [{ label: no || 'やめる', value: false }];
+  if (yes !== null) buttons.push({ label: yes || 'OK', value: true, primary: true });
+  return choose(title, html, buttons).then(v => v === true);
+}
+
+// ---- 新規予約 ----
+function openNew(pre) {
+  if (!S.me || !S.campus) return;
+  if (!S.spaces.length) { toast('この校舎にはまだ場所がありません', true); return; }
+  const isAdmin = S.me.isAdmin;
+  if (!isAdmin && pre.date && pre.date < S.today) { toast('過去の日付は予約できません', true); return; }
+  if (!isAdmin && pre.date && pre.date > maxDate()) { toast('予約できるのは ' + fmtJa(maxDate()) + ' までです', true); return; }
+  if (!isAdmin && pre.date === S.today && pre.start && toMin(pre.start) < S.nowMin) { toast('すでに過ぎた時間は予約できません', true); return; }
+
+  // 場所（教室ごとにまとめる）
+  let opts = '';
+  S.rooms.forEach(r => {
+    const sps = S.spaces.filter(s => s.roomId === r.id);
+    if (!sps.length) return;
+    opts += '<optgroup label="' + esc(r.name) + '">' + sps.map(s =>
+      '<option value="' + esc(s.id) + '">' + esc(s.name) + '（最大' + s.capacity + '組）</option>').join('') + '</optgroup>';
+  });
+  $('#fSpace').innerHTML = opts;
+  $('#fSpace').value = pre.spaceId || S.spaces[0].id;
+
+  $('#forField').hidden = !isAdmin;
+  if (isAdmin) {
+    $('#fFor').innerHTML = S.users.map(u => '<option value="' + esc(u.email) + '">' + esc(u.name) + '（' + esc(u.email) + '）</option>').join('');
+    $('#fFor').value = S.me.email;
+  }
+  let date = pre.date || (S.date < S.today && !isAdmin ? S.today : S.date);
+  if (!isAdmin && (date < S.today || date > maxDate())) date = S.today;
+  F.sel = new Set([date]); F.anchor = date; F.month = date.slice(0, 7); F.dropped = [];
+  $('#fDate').value = date;
+  $('#fNote').value = '';
+  $('#fStudent').value = '';
+  $('#fLen').innerHTML = ''; // 開くたびに標準の授業時間から
+  updateTimes(pre.start, pre.end);
+  onSlotChange();
+  $('#bookDlg').showModal();
+  loadOcc();
+}
+
+/** 予約できる期間の、全スペースの埋まり具合（時刻だけ。名前は含まない）を取ってくる */
+async function loadOcc() {
+  if (S.occ) return;
+  const from = S.me.isAdmin ? addDays(S.today, -31) : S.today;
+  const res = await run(() => callApi('occupancy', { campus: S.campus.id, from: from, to: calMax() }));
+  if (res === FAIL) return;
+  S.occ = res;
+  onSlotChange();
+}
+
+// ---- 日付カレンダー（複数選択） ----
+const F = { sel: new Set(), anchor: '', month: '', dropped: [] };
+
+/** [s, e) で同時に入っている組数の最大（サーバーの maxOverlap_ と同じ考え方） */
+function maxOverlap(list, s, e) {
+  const ev = [];
+  list.forEach(b => { const a = Math.max(toMin(b.start), s), z = Math.min(toMin(b.end), e); if (a < z) { ev.push([a, 1]); ev.push([z, -1]); } });
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  let cur = 0, max = 0; ev.forEach(x => { cur += x[1]; if (cur > max) max = cur; });
+  return max;
+}
+/** その日、選んだスペース・時間帯に、すでに同時に入っている組数 */
+function usedOn(d) {
+  const sp = spaceById($('#fSpace').value), s = $('#fStart').value, e = $('#fEnd').value;
+  if (!S.occ || !s || !e) return 0;
+  return maxOverlap(S.occ.filter(b => b.spaceId === sp.id && b.date === d), toMin(s), toMin(e));
+}
+/**
+ * 選んだ場所・時間帯で、その日が予約できない理由（できるなら ''）。
+ * 利用制限がかかっている日と、満員（講師は通常の定員、管理者は相談時の上限）の日
+ */
+function unavailable(d) {
+  const sp = spaceById($('#fSpace').value), s = $('#fStart').value, e = $('#fEnd').value;
+  if (!s || !e) return '';
+  const blk = blockAt(sp, d, toMin(s), toMin(e));
+  if (blk) return blockText(blk);
+  const limit = S.me.isAdmin ? sp.maxCapacity : sp.capacity;
+  return usedOn(d) + 1 > limit ? 'この時間は満員です' : '';
+}
+/** 場所・時間が変わったら：予約できなくなった日を選択から外し、カレンダーと注意書きを更新 */
+function onSlotChange() {
+  F.dropped = [...F.sel].filter(unavailable).sort();
+  F.dropped.forEach(d => F.sel.delete(d));
+  setAnchor();
+  updateHint();
+}
+const calMin = () => S.me.isAdmin ? '' : S.today;
+const calMax = () => S.me.isAdmin ? addDays(S.today, 365) : maxDate();
+const monthAdd = (ym, n) => { const p = ym.split('-').map(Number); const t = p[0] * 12 + (p[1] - 1) + n; return Math.floor(t / 12) + '-' + pad(t % 12 + 1); };
+function renderCal() {
+  const ym = F.month, first = ym + '-01', lo = calMin(), hi = calMax();
+  const p = ym.split('-');
+  let h = '<div class="cal-h"><button type="button" data-mon="-1"' + (lo && monthAdd(ym, -1) < lo.slice(0, 7) ? ' disabled' : '') + '>‹</button>' +
+    '<span>' + p[0] + '年 ' + +p[1] + '月</span>' +
+    '<button type="button" data-mon="1"' + (monthAdd(ym, 1) > hi.slice(0, 7) ? ' disabled' : '') + '>›</button></div><div class="cal-g">';
+  WJ.forEach((w, i) => h += '<span class="wd' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</span>');
+  for (let i = 0; i < wday(first); i++) h += '<span></span>';
+  for (let d = first; d.slice(0, 7) === ym; d = addDays(d, 1)) {
+    const w = wday(d), out = (lo && d < lo) || d > hi, why = out ? '' : unavailable(d);
+    h += '<button type="button" data-d="' + d + '" class="' + (w === 0 ? 'sun ' : w === 6 ? 'sat ' : '') +
+      (d === S.today ? 'today ' : '') + (why ? 'full ' : '') + (F.sel.has(d) ? 'on' : '') + '"' +
+      (out || why ? ' disabled' : '') + (why ? ' title="' + esc(why) + '"' : '') + '>' + +d.slice(8) + '</button>';
+  }
+  $('#fCal').innerHTML = h + '</div>' + (S.occ ? '' : '<div class="cal-loading">空き状況を読み込み中…</div>');
+}
+$('#fCal').onclick = e => {
+  const m = e.target.closest('[data-mon]');
+  if (m) { F.month = monthAdd(F.month, +m.dataset.mon); renderCal(); return updateHint(); }
+  const b = e.target.closest('[data-d]'); if (!b || b.disabled) return;
+  const d = b.dataset.d;
+  if (F.sel.has(d)) F.sel.delete(d); else F.sel.add(d);
+  F.dropped = [];
+  setAnchor();
+};
+/** 一番早い日付を「基準日」にする（時間の選択肢で「時間外」を付ける目安） */
+function setAnchor() {
+  const next = [...F.sel].sort()[0] || '';
+  if (next !== F.anchor) {
+    F.anchor = next; $('#fDate').value = next;
+    updateTimes();
+  }
+  renderCal();
+  updateCount();
+}
+function updateCount() {
+  const list = [...F.sel].sort();
+  let h = list.length
+    ? '選択中 <b>' + list.length + '日</b>：' + esc(list.slice(0, 6).map(fmtJa).join('、') + (list.length > 6 ? ' ほか' + (list.length - 6) + '日' : ''))
+    : '<span class="req">日付を1つ以上選んでください</span>';
+  if (F.dropped.length) h += '<br><span class="req">' + esc(F.dropped.map(fmtJa).join('、')) + ' はこの時間は予約できないため外しました</span>';
+  $('#fCount').innerHTML = h;
+}
+/** スペースの備考。「相談で◯組」の枠は、通常の定員が埋まっている日があるときだけ出す */
+function updateHint() {
+  const sp = spaceById($('#fSpace').value), h = $('#fHint');
+  let text = '';
+  if (sp.note && sp.maxCapacity > sp.capacity) {
+    const lo = calMin() || S.today, hi = calMax();
+    const busy = [];
+    for (let d = F.month + '-01'; d.slice(0, 7) === F.month; d = addDays(d, 1)) {
+      if (d >= lo && d <= hi && usedOn(d) >= sp.capacity) busy.push(d);
+    }
+    if (busy.length) {
+      text = esc(sp.name) + 'は ' + esc(busy.slice(0, 4).map(fmtJa).join('、') + (busy.length > 4 ? ' など' : '')) +
+        ' のこの時間、すでに' + sp.capacity + '組埋まっています。<br>' + esc(sp.note);
+    }
+  } else if (sp.note) text = esc(sp.name) + '：' + esc(sp.note);
+  h.hidden = !text;
+  h.innerHTML = text;
+}
+
+/** 選んだ日のうち、時間が利用可能時間の外になる日 */
+function outOfHoursDates() {
+  const sp = spaceById($('#fSpace').value);
+  const s = $('#fStart').value, e = $('#fEnd').value;
+  if (!s || !e) return [];
+  return [...F.sel].sort().filter(d => {
+    const oh = openHours(roomOf(sp), d);
+    return !oh || toMin(s) < oh.start || toMin(e) > oh.end;
+  });
+}
+
+function updateTimes(preferStart, preferEnd) {
+  const sp = spaceById($('#fSpace').value), room = roomOf(sp), d = $('#fDate').value;
+  const isAdmin = S.me.isAdmin, slot = S.settings.slotMinutes;
+  const oh = d ? openHours(room, d) : null;
+  // 時間外も選べる（予約時に確認する）
+  let from = 6 * 60;
+  const to = 24 * 60;
+  if (!isAdmin && d === S.today) from = Math.max(from, Math.ceil(S.nowMin / slot) * slot);
+
+  const prevStart = preferStart || $('#fStart').value;
+  // 終了の指定（ドラッグで選んだ範囲など）がなければ、いま選んでいる長さのまま
+  const want = preferEnd ? { end: preferEnd } : ($('#fLen').value ? currentLen() : {});
+  const outside = m => !oh || m < oh.start || m >= oh.end;
+  let so = '', firstOpen = '';
+  for (let m = from; m + slot <= to; m += slot) {
+    if (!firstOpen && !outside(m)) firstOpen = toHM(m);
+    so += '<option value="' + toHM(m) + '">' + toHM(m) + (outside(m) ? '（時間外）' : '') + '</option>';
+  }
+  $('#fStart').innerHTML = so;
+  const has = v => v && [...$('#fStart').options].some(o => o.value === v);
+  $('#fStart').value = has(prevStart) ? prevStart : (firstOpen || $('#fStart').options[0] && $('#fStart').options[0].value);
+  fillEnd(want);
+  $('#fSubmit').disabled = !so;
+}
+
+/**
+ * 長さ（候補＋カスタム）と終了時刻の選択肢を作る。
+ * want = { len }（その長さを選ぶ）か { end }（その終了時刻。候補の長さなら候補、違えばカスタム）。省略すると標準の授業時間
+ */
+function fillEnd(want) {
+  want = want || {};
+  const sp = spaceById($('#fSpace').value), room = roomOf(sp), d = $('#fDate').value;
+  const slot = S.settings.slotMinutes;
+  const oh = d ? openHours(room, d) : null;
+  const to = 24 * 60;
+  const st = $('#fStart').value; if (!st) { $('#fEnd').innerHTML = $('#fLen').innerHTML = ''; return; }
+  const s = toMin(st);
+  const late = m => !oh || m > oh.end ? '（時間外）' : '';
+  // カスタムで選べる終了時刻：刻みどおり＋授業時間の倍数＋候補の長さ
+  const lesson = lessonLen(), choices = lengthChoices().filter(n => s + n <= to), ends = new Set();
+  for (let m = s + slot; m <= to; m += slot) ends.add(m);
+  for (let m = s + lesson; m <= to; m += lesson) ends.add(m);
+  choices.forEach(n => ends.add(s + n));
+  $('#fEnd').innerHTML = [...ends].sort((a, b) => a - b).map(m =>
+    '<option value="' + toHM(m) + '">' + toHM(m) + '（' + (m - s) + '分）' + late(m) + '</option>').join('');
+  $('#fLen').innerHTML = choices.map(n =>
+    '<option value="' + n + '">' + n + '分（〜' + toHM(s + n) + '）' + late(s + n) + '</option>').join('') +
+    '<option value="custom">カスタム（終了時刻を選ぶ）</option>';
+
+  const endOk = want.end && toMin(want.end) > s && ends.has(toMin(want.end));
+  let len = '';
+  if (want.len && choices.includes(want.len)) len = want.len;
+  else if (endOk) len = choices.includes(toMin(want.end) - s) ? toMin(want.end) - s : 'custom';
+  else if (choices.includes(lesson)) len = lesson;
+  else len = choices.length ? choices[choices.length - 1] : 'custom';
+  $('#fLen').value = String(len);
+  if (len === 'custom') $('#fEnd').value = endOk ? want.end : $('#fEnd').options[$('#fEnd').options.length - 1].value;
+  syncLen();
+}
+/** 長さの選択に合わせて終了時刻を決める。カスタムのときだけ終了時刻の欄を出す */
+function syncLen() {
+  const v = $('#fLen').value, custom = v === 'custom';
+  $('#fEndRow').hidden = !custom;
+  if (!custom && v) $('#fEnd').value = toHM(toMin($('#fStart').value) + Number(v));
+}
+const currentLen = () => $('#fLen').value === 'custom' ? { end: $('#fEnd').value } : { len: Number($('#fLen').value) };
+
+$('#fSpace').onchange = () => { updateTimes(); onSlotChange(); };
+$('#fStart').onchange = () => { fillEnd(currentLen()); onSlotChange(); };
+$('#fLen').onchange = () => { syncLen(); onSlotChange(); };
+$('#fEnd').onchange = onSlotChange;
+
+// 予約を送っている間はボタンを押せないようにする（連打で同じ予約が何件も入るのを防ぐ）
+let submitting = false;
+$('#bookForm').onsubmit = async e => {
+  e.preventDefault();
+  if (submitting) return;
+  submitting = true; $('#fSubmit').disabled = true;
+  try { await submitBooking(); } finally { submitting = false; $('#fSubmit').disabled = false; }
+};
+async function submitBooking() {
+  const dates = [...F.sel].sort();
+  if (!$('#fStudent').value.trim()) { toast('生徒名を入力してください', true); $('#fStudent').focus(); return; }
+  if (!dates.length) { toast('日付を1つ以上選んでください', true); return; }
+  const payload = {
+    spaceId: $('#fSpace').value, dates: dates, start: $('#fStart').value, end: $('#fEnd').value,
+    student: $('#fStudent').value, note: $('#fNote').value,
+    forEmail: S.me.isAdmin ? $('#fFor').value : ''
+  };
+  const outs = outOfHoursDates();
+  if (outs.length) {
+    const room = roomOf(spaceById(payload.spaceId));
+    const ok = await ask('利用可能時間外の予約です',
+      '<p><b>' + esc(room.name) + '</b> の利用可能時間：' + esc(hoursText(room)) + '</p>' +
+      (room.note ? '<p>' + esc(room.note) + '</p>' : '') +
+      (dates.length > 1 ? '<p>時間外になる日：' + esc(outs.map(fmtJa).join('、')) + '</p>' : '') +
+      '<p>このまま予約しますか？</p>',
+      '予約する', 'やめる');
+    if (!ok) return;
+    payload.confirmOutOfHours = true;
+  }
+  let res = await run(() => callApi('create', payload));
+  if (res === FAIL) return;
+  if (res.needConfirm) {
+    const ok = await ask('予約できない日があります',
+      '<p>次の日は予約できません。</p>' + conflictList(res.conflicts) + '<p>空いている日だけ予約しますか？</p>',
+      '空いている日だけ予約する', 'やめる');
+    if (!ok) return;
+    res = await run(() => callApi('create', Object.assign({}, payload, { skipConflicts: true })));
+    if (res === FAIL) return;
+  }
+  if (!res.created.length) {
+    await ask('予約できませんでした', conflictList(res.conflicts), null, '閉じる');
+    return;
+  }
+  $('#bookDlg').close();
+  let msg = res.created.length + '件の予約を登録しました';
+  if (res.conflicts && res.conflicts.length) msg += '（' + res.conflicts.length + '件は予約できませんでした）';
+  if (res.warnings && res.warnings.length) msg += '\n注意：' + res.warnings.join('、');
+  toast(msg);
+  // 登録した予約を手元の表に足してすぐ描き直す（一覧をもう一度サーバーから取り直さない）
+  res.created.forEach(b => {
+    const wk = S.cache[weekStart(b.date)];
+    if (wk && !wk.some(x => x.id === b.id)) wk.push(b);
+    if (S.occ) S.occ.push({ spaceId: b.spaceId, date: b.date, start: b.start, end: b.end });
+  });
+  await refresh();
+}
+const conflictList = list => '<ul class="conf-list">' + (list || []).map(c => '<li><b>' + esc(c.label) + '</b>：' + esc(c.reason) + '</li>').join('') + '</ul>';
+
+// ---- 自分の予約一覧（日付ごと／週ごと／生徒ごと） ----
+// week = 週ごとで見ている週の月曜、from = 読み込んである最初の日
+const M = { list: [], group: 'date', week: '', from: '' };
+$('#mineBtn').onclick = async () => {
+  const who = $('#mWho');
+  who.hidden = !S.me.isAdmin;
+  if (S.me.isAdmin && !who.options.length) {
+    who.innerHTML = S.users.map(u => '<option value="' + esc(u.email) + '">' + esc(u.name) + '</option>').join('');
+    who.value = S.me.email;
+  }
+  M.week = weekStart(S.today);
+  if (await loadMine()) $('#mineDlg').showModal();
+};
+async function loadMine() {
+  // 週ごとで過去の週を見るときは、その週の月曜から読み込む（サーバーは最大365日前まで）
+  // 「週ごと」にすぐ切り替えられるよう、いつも今週の月曜からは読んでおく
+  let pastDays = Math.max($('#mPast').checked ? 30 : 0, dayDiff(weekStart(S.today), S.today));
+  if (M.group === 'week') pastDays = Math.min(365, Math.max(pastDays, dayDiff(M.week, S.today)));
+  const res = await run(() => callApi('mine', { pastDays: pastDays, email: S.me.isAdmin ? $('#mWho').value : '' }));
+  if (res === FAIL) return false;
+  M.list = res;
+  M.from = addDays(S.today, -pastDays);
+  const u = S.me.isAdmin ? S.users.find(x => x.email === $('#mWho').value) : null;
+  $('#mTitle').textContent = u && u.email !== S.me.email ? u.name + 'さんの予約' : '自分の予約';
+  renderMine();
+  return true;
+}
+$('#mGroup').onclick = e => {
+  const g = e.target.dataset.g; if (!g) return;
+  M.group = g;
+  document.querySelectorAll('#mGroup button').forEach(b => b.classList.toggle('on', b.dataset.g === g));
+  if (g === 'week' && M.week < M.from) return loadMine();
+  renderMine();
+};
+/** 週ごと：前後の週へ。まだ読み込んでいない過去の週なら読み込み直す */
+async function moveMineWeek(days) {
+  M.week = days === 0 ? weekStart(S.today) : addDays(M.week, days);
+  if (M.week < M.from && dayDiff(M.week, S.today) <= 365) await loadMine();
+  else renderMine();
+}
+$('#mPast').onchange = loadMine;
+$('#mWho').onchange = loadMine;
+/** 予約の場所の表示名。校舎が複数あるときは校舎名から */
+const placeText = b => (S.campuses.length > 1 && b.campusName ? b.campusName + ' / ' : '') +
+  (b.roomName || roomOf(spaceById(b.spaceId) || {}).name) + ' / ' + (b.spaceName || (spaceById(b.spaceId) || {}).name || '');
+function mineItem(b, showDate) {
+  const sp = spaceById(b.spaceId) || { color: '#94a3b8' }; // 別の校舎の場所は色を持っていないので灰色
+  return '<div class="witem' + (b.date >= S.today ? ' mine' : '') + '" data-id="' + esc(b.id) + '" style="--c:' + esc(sp.color) + '">' +
+    '<span class="t">' + (showDate ? esc(fmtJa(b.date)) + '<br>' : '') + esc(b.start) + (showDate ? '' : '<br>' + esc(b.end)) + '</span>' +
+    '<span><span class="n">' + esc(label(b)) + '</span><br><span class="s">' + esc(placeText(b)) +
+    (b.note ? '・' + esc(b.note) : '') + '</span></span></div>';
+}
+function renderMine() {
+  // 日付ごと・生徒ごとは、今日から（「過去30日も表示」なら30日前から）だけを出す
+  const lo = addDays(S.today, $('#mPast').checked ? -30 : 0);
+  const list = M.list.filter(b => b.date >= lo);
+  const week = M.group === 'week';
+  $('#mineDlg').classList.toggle('xwide', week);
+  $('#mPast').parentNode.hidden = week; // 週ごとは前後の週へ移れるので「過去30日」は使わない
+  if (week) return renderMineWeek();
+  if (!list.length) { $('#mBody').innerHTML = '<div class="notice">予約はありません</div>'; return; }
+  const groups = new Map();
+  const keyOf = b => M.group === 'date' ? b.date : (b.student || '（生徒名なし）');
+  list.forEach(b => { const k = keyOf(b); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); });
+  let keys = [...groups.keys()];
+  if (M.group === 'student') keys.sort((a, b) => a.localeCompare(b, 'ja'));
+  let h = '<div class="wlist">';
+  keys.forEach(k => {
+    const items = groups.get(k);
+    const mins = items.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0);
+    const upcoming = items.filter(b => b.date >= S.today).length;
+    let head;
+    if (M.group === 'date') {
+      const w = wday(k);
+      head = '<span class="' + (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + '">' + fmtJa(k) + (k === S.today ? ' <span class="badge">今日</span>' : '') +
+        '</span><span class="sum">' + items.length + '件・' + mins + '分</span>';
+    } else {
+      head = '<span>' + esc(k) + '</span><span class="sum">' + items.length + '回・' + mins + '分' +
+        (upcoming !== items.length ? '（今後' + upcoming + '回）' : '') + '</span>';
+    }
+    h += '<section class="wday' + (M.group === 'date' && k < S.today ? ' past' : '') + '"><div class="wday-h">' + head + '</div>' +
+      items.map(b => mineItem(b, M.group === 'student')).join('') + '</section>';
+  });
+  $('#mBody').innerHTML = h + '</div>';
+}
+/** 週ごと：月〜日の7列に、その週の予約を並べる */
+function renderMineWeek() {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(M.week, i));
+  const inWeek = M.list.filter(b => b.date >= days[0] && b.date <= days[6]);
+  const mins = inWeek.reduce((s, b) => s + toMin(b.end) - toMin(b.start), 0);
+  let h = '<div class="mweek-nav">' +
+    '<button class="btn icon" data-mweek="-7" title="前の週">‹</button>' +
+    '<b>' + esc(fmtJa(days[0]) + '〜' + fmtJa(days[6])) + '</b>' +
+    '<button class="btn icon" data-mweek="7" title="次の週">›</button>' +
+    (M.week !== weekStart(S.today) ? '<button class="btn" data-mweek="0">今週</button>' : '') +
+    '<span class="sum">' + inWeek.length + '件・' + mins + '分</span></div><div class="mweek">';
+  days.forEach(d => {
+    const items = inWeek.filter(b => b.date === d);
+    const w = wday(d);
+    h += '<div class="mcol' + (d < S.today ? ' past' : '') + '"><div class="mcol-h' + (d === S.today ? ' today' : '') + '">' +
+      '<span class="' + (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + '">' + esc(fmtJa(d)) + '</span>' +
+      (d === S.today ? ' <span class="badge">今日</span>' : '') + '</div>' +
+      (items.length ? items.map(b => {
+        const sp = spaceById(b.spaceId) || { color: '#94a3b8' };
+        return '<div class="mchip" data-id="' + esc(b.id) + '" style="--c:' + esc(sp.color) + '">' +
+          '<div class="tm">' + esc(b.start + '〜' + b.end) + '</div><div class="n">' + esc(label(b)) + '</div>' +
+          '<div class="pl">' + esc(placeText(b)) + '</div></div>';
+      }).join('') : '<div class="mcol-empty">—</div>') + '</div>';
+  });
+  $('#mBody').innerHTML = h + '</div>';
+}
+$('#mBody').onclick = e => {
+  const nav = e.target.closest('[data-mweek]');
+  if (nav) return moveMineWeek(Number(nav.dataset.mweek));
+  const it = e.target.closest('.witem, .mchip'); if (it) openDetail(it.dataset.id);
+};
+
+// ---- 詳細・取り消し ----
+function findBooking(id) {
+  for (const k in S.cache) { const b = S.cache[k].find(x => x.id === id); if (b) return b; }
+  return M.list.find(x => x.id === id) || null;
+}
+function openDetail(id) {
+  const b = findBooking(id); if (!b) return;
+  const spName = b.spaceName || (spaceById(b.spaceId) || {}).name || '';
+  $('#dTitle').textContent = spName;
+  let h = '<dt>場所</dt><dd>' + esc(placeText(b)) + '</dd>' +
+    '<dt>日時</dt><dd>' + esc(fmtJaLong(b.date)) + ' ' + esc(b.start) + '〜' + esc(b.end) + '</dd>' +
+    '<dt>予約</dt><dd><b>' + esc(label(b)) + '</b>' + (b.email ? '<br><small>' + esc(b.email) + '</small>' : '') + '</dd>';
+  if (b.note) h += '<dt>メモ</dt><dd>' + esc(b.note) + '</dd>';
+  if (b.seriesId) h += '<dt>まとめて登録</dt><dd>複数の日をまとめて登録した予約</dd>';
+  $('#dBody').innerHTML = h;
+
+  const can = (b.mine || S.me.isAdmin) && (b.date >= S.today || S.me.isAdmin);
+  let f = '';
+  if (can) {
+    if (b.seriesId) f += '<button class="btn danger" data-cancel="future">この回以降をすべて取り消す</button>';
+    f += '<button class="btn danger" data-cancel="one">' + (b.seriesId ? 'この回だけ取り消す' : '予約を取り消す') + '</button>';
+  }
+  f += '<button class="btn" data-close2>閉じる</button>';
+  $('#dFoot').innerHTML = f;
+  $('#dFoot').onclick = async e => {
+    if (e.target.dataset.close2 !== undefined) return $('#detailDlg').close();
+    const scope = e.target.dataset.cancel; if (!scope) return;
+    $('#detailDlg').close();
+    const ok = await ask('予約の取り消し',
+      '<p>' + esc(fmtJaLong(b.date)) + ' ' + esc(b.start) + '〜' + esc(b.end) + '（' + esc(spName) + '）' +
+      (scope === 'future' ? '<br><b>この回以降のまとめて登録した予約をすべて</b>' : '') + 'を取り消しますか？</p>',
+      '取り消す', 'やめる');
+    if (!ok) return;
+    const res = await run(() => callApi('cancel', { id: b.id, scope: scope }));
+    if (res === FAIL) return;
+    toast(res.cancelled + '件の予約を取り消しました');
+    if ($('#mineDlg').open) await loadMine();
+    await refresh(true);
+  };
+  $('#detailDlg').showModal();
+}
+
+// ================= 管理画面 =================
+let adminUsers = [];
+/** 管理画面の状態：structure = 全校舎の { campuses, rooms, spaces, blocks }、campusId = いま編集している校舎 */
+const AD = { structure: null, campusId: '', appUrl: '' };
+
+$('#adminBtn').onclick = async () => {
+  const data = await run(() => callApi('adminGet'));
+  if (data === FAIL) return;
+  $('#sTitle').value = data.settings.title;
+  $('#sWindow').value = data.settings.windowDays;
+  $('#sMail').checked = data.settings.mailEnabled;
+  $('#sNotify').value = data.settings.notifyEmail;
+  $('#sNotifyOn').checked = !!data.settings.notifyEnabled;
+  // 管理者への通知：たびごと（CC）か、毎日決まった時台に1通にまとめるか
+  $('#sDigest').innerHTML = '<option value="">予約・取消のたびに（CC）</option>' +
+    Array.from({ length: 24 }, (_, h) => '<option value="' + h + '">1日1回まとめて（' + h + '時台）・時間外の予約はすぐ</option>').join('');
+  $('#sDigest').value = data.settings.digestHour === '' || data.settings.digestHour == null ? '' : String(data.settings.digestHour);
+  syncNotify();
+  $('#mailFields').hidden = !S.features.mail;
+  $('#sAppUrl').value = data.settings.appUrl || '';
+  AD.appUrl = data.settings.appUrl || '';
+  AD.structure = data.structure; // 利用者の指導校舎の表示で使うので先に入れる
+  adminUsers = data.users; renderUsers(); clearUserForm();
+  AD.campusId = S.campus ? S.campus.id : ((AD.structure.campuses[0] || {}).id || '');
+  renderPlaces(); renderBlocks();
+  $('#adminDlg').showModal();
+};
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  const tab = b.dataset.tab;
+  $('#tabSettings').hidden = tab !== 'settings';
+  $('#tabUsers').hidden = tab !== 'users';
+  $('#tabPlaces').hidden = tab !== 'places';
+  $('#tabBlocks').hidden = tab !== 'blocks';
+});
+/** 「管理者にCCで通知する」にチェックがあるときだけアドレスを入れられる */
+function syncNotify() { $('#sNotify').disabled = $('#sDigest').disabled = !$('#sNotifyOn').checked; }
+$('#sNotifyOn').onchange = syncNotify;
+$('#sSave').onclick = async () => {
+  const s = await run(() => callApi('adminSaveSettings', {
+    title: $('#sTitle').value, windowDays: Number($('#sWindow').value), mailEnabled: $('#sMail').checked,
+    notifyEnabled: $('#sNotifyOn').checked, notifyEmail: $('#sNotify').value, digestHour: $('#sDigest').value,
+    appUrl: $('#sAppUrl').value
+  }));
+  if (s === FAIL) return;
+  $('#sNotify').value = s.notifyEmail; // 区切りを「, 」にそろえた形で表示し直す
+  S.settings.title = s.title; S.settings.windowDays = s.windowDays;
+  AD.appUrl = s.appUrl; renderPlaces();
+  $('#title').textContent = s.title;
+  toast('設定を保存しました');
+};
+
+/** 校舎・教室・場所・利用制限を変えたあと：管理画面と、後ろの予約画面を描き直す */
+async function afterStructure(structure, msg) {
+  AD.structure = structure;
+  if (!structure.campuses.some(c => c.id === AD.campusId)) AD.campusId = (structure.campuses[0] || {}).id || '';
+  renderPlaces(); renderBlocks();
+  renderUsers(); clearUserForm(); // 校舎名や校舎の数が変わると、指導校舎の表示も変わる
+  if (msg) toast(msg);
+  await init(S.campus && structure.campuses.some(c => c.id === S.campus.id) ? S.campus.id : AD.campusId);
+}
+
+/** 校舎を選ぶプルダウン（校舎・場所タブと利用制限タブで共通） */
+function campusSelect() {
+  return '<select data-act="pickCampus">' + AD.structure.campuses.map(c =>
+    '<option value="' + esc(c.id) + '"' + (c.id === AD.campusId ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>';
+}
+const timeInput = (name, v) => '<input type="time" step="1800" name="' + name + '" value="' + esc(v || '') + '">';
+
+// ---- 校舎・場所タブ ----
+function renderPlaces() {
+  const st = AD.structure, c = st.campuses.find(x => x.id === AD.campusId);
+  let h = '<div class="adm-bar"><b>校舎</b>' + (st.campuses.length ? campusSelect() : '') +
+    (S.features.editCampuses ? '<button class="btn" data-act="addCampus">＋ 校舎を追加</button>' : '') + '</div>';
+  if (!c) { $('#tabPlaces').innerHTML = h + '<p class="help">校舎がありません。「＋ 校舎を追加」から作ってください。</p>'; return; }
+
+  const link = AD.appUrl ? AD.appUrl + '?campus=' + encodeURIComponent(c.id) : '';
+  h += '<div class="adm-card" data-campus="' + esc(c.id) + '"><div class="adm-grid"><span>校舎名</span><input type="text" name="name" maxlength="30" value="' + esc(c.name) + '">' +
+    '<span>標準の授業時間</span><span><input type="number" name="lessonMinutes" min="10" max="300" step="5" style="width:6em" value="' + esc(c.lessonMinutes || 90) + '"> 分' +
+    '<span class="help">（予約を入れるときの長さの初期値）</span></span>' +
+    '<span>予約時間の候補</span><span><input type="text" name="durations" maxlength="60" style="width:12em" placeholder="例：30,60,90" value="' + esc((c.durations || []).join(',')) + '"> 分' +
+    '<span class="help">（コンマ区切り。予約画面で選べる長さ。いちばん下に「カスタム」も出ます）</span></span></div>' +
+    '<div class="adm-link">講師に配るリンク：' + (link
+      ? '<code>' + esc(link) + '</code> <button class="btn" data-act="copy" data-text="' + esc(link) + '">コピー</button>'
+      : '「設定」タブの「講師用URL」を入れると表示されます（校舎ID：<code>' + esc(c.id) + '</code>）') + '</div>' +
+    '<div class="adm-actions">' + (S.features.editCampuses ? '<button class="btn danger" data-act="delCampus">この校舎を削除</button>' : '') +
+    '<button class="btn primary" data-act="saveCampus">校舎を保存</button></div></div>';
+
+  h += '<h4>教室（利用可能時間をまとめる単位）と、授業する場所</h4>';
+  st.rooms.filter(r => r.campusId === c.id).forEach(r => { h += roomCard(r); });
+  if (S.features.editCampuses) h += roomCard(null); // 教室の追加欄
+  $('#tabPlaces').innerHTML = h;
+}
+
+/** 教室のカード。r が null なら新しい教室の入力欄 */
+function roomCard(r) {
+  const isNew = !r; r = r || {};
+  let h = '<div class="adm-card" data-room="' + esc(r.id || '') + '">' + (isNew ? '<h4>＋ 教室を追加</h4>' : '') +
+    '<div class="adm-grid">' +
+    '<span>教室名</span><input type="text" name="name" maxlength="30" value="' + esc(r.name || '') + '" placeholder="例：本部教室">' +
+    '<span>平日</span><div class="times">' + timeInput('weekdayStart', r.weekdayStart) + '〜' + timeInput('weekdayEnd', r.weekdayEnd) + '</div>' +
+    '<span>土日</span><div class="times">' + timeInput('weekendStart', r.weekendStart) + '〜' + timeInput('weekendEnd', r.weekendEnd) + '</div>' +
+    '<span>備考</span><input type="text" name="note" maxlength="100" value="' + esc(r.note || '') + '" placeholder="時間外の扱いなど（時間外の予約の確認画面に出ます）">' +
+    '</div><div class="adm-actions">' + (isNew || !S.features.editCampuses ? '' : '<button class="btn danger" data-act="delRoom">教室を削除</button>') +
+    '<button class="btn primary" data-act="saveRoom">' + (isNew ? '教室を追加' : '教室を保存') + '</button></div>';
+  if (!isNew) {
+    h += '<table class="sp"><thead><tr><th>場所の名前</th><th>定員（組）</th><th>相談時の上限</th><th>色</th><th>備考</th><th></th></tr></thead><tbody>';
+    AD.structure.spaces.filter(s => s.roomId === r.id).forEach(s => { h += spaceRow(s, r.id); });
+    h += spaceRow(null, r.id) + '</tbody></table>';
+  }
+  return h + '</div>';
+}
+
+/** 場所の行。s が null なら新しい場所の入力欄 */
+function spaceRow(s, roomId) {
+  const isNew = !s; s = s || { capacity: 1, maxCapacity: 1, color: '#2563eb' };
+  return '<tr data-space="' + esc(s.id || '') + '" data-room-id="' + esc(roomId) + '" class="' + (isNew ? 'new' : '') + '">' +
+    // data-label はスマホで見出しの代わりに出す
+    '<td data-label="場所の名前"><input type="text" name="name" maxlength="30" value="' + esc(s.name || '') + '" placeholder="' + (isNew ? '＋ 新しい場所（例：個別ブース）' : '') + '"></td>' +
+    '<td data-label="定員（組）"><input type="number" name="capacity" min="1" max="50" value="' + esc(s.capacity) + '"></td>' +
+    '<td data-label="相談時の上限"><input type="number" name="maxCapacity" min="1" max="50" value="' + esc(s.maxCapacity) + '" title="管理者が相談を受けて入れられる上限"></td>' +
+    '<td data-label="色"><input type="color" name="color" value="' + esc(s.color) + '"></td>' +
+    '<td class="note" data-label="備考"><input type="text" name="note" maxlength="100" value="' + esc(s.note || '') + '" placeholder="例：2組になる場合は要相談"></td>' +
+    '<td>' + (isNew ? '<button class="btn primary" data-act="saveSpace">追加</button>'
+      : '<button class="btn" data-act="saveSpace">保存</button> <button class="btn danger" data-act="delSpace">削除</button>') + '</td></tr>';
+}
+
+/** 入力欄（name 属性）の値をまとめて取り出す */
+function formValues(el) {
+  const v = {};
+  el.querySelectorAll('input[name]').forEach(i => { v[i.name] = i.value; });
+  return v;
+}
+
+$('#tabPlaces').addEventListener('change', e => {
+  if (e.target.dataset.act === 'pickCampus') { AD.campusId = e.target.value; renderPlaces(); renderBlocks(); }
+});
+$('#tabPlaces').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act]'); if (!btn || btn.tagName === 'SELECT') return;
+  const act = btn.dataset.act;
+  const campusEl = btn.closest('[data-campus]'), roomEl = btn.closest('[data-room]'), spaceEl = btn.closest('[data-space]');
+  let res;
+  if (act === 'copy') {
+    try { await navigator.clipboard.writeText(btn.dataset.text); toast('コピーしました'); } catch (err) { toast('コピーできませんでした。手で選択してコピーしてください', true); }
+    return;
+  }
+  if (act === 'addCampus') {
+    const ok = await ask('校舎を追加', '<div class="field"><label for="newCampusName">校舎名</label><input type="text" id="newCampusName" maxlength="30" placeholder="例：駅前校"></div>', '追加する', 'やめる');
+    if (!ok) return;
+    res = await run(() => callApi('adminSaveCampus', { name: $('#newCampusName').value }));
+    if (res === FAIL) return;
+    AD.campusId = res.campuses[res.campuses.length - 1].id;
+    return afterStructure(res, '校舎を追加しました');
+  }
+  if (act === 'saveCampus') res = await run(() => callApi('adminSaveCampus', Object.assign({ id: campusEl.dataset.campus }, formValues(campusEl))));
+  if (act === 'delCampus') { if (!confirmInline(btn)) return; res = await run(() => callApi('adminDeleteCampus', { id: campusEl.dataset.campus })); }
+  if (act === 'saveRoom') res = await run(() => callApi('adminSaveRoom', Object.assign({ id: roomEl.dataset.room, campusId: AD.campusId }, formValues(roomEl.querySelector('.adm-grid')))));
+  if (act === 'delRoom') { if (!confirmInline(btn)) return; res = await run(() => callApi('adminDeleteRoom', { id: roomEl.dataset.room })); }
+  if (act === 'saveSpace') res = await run(() => callApi('adminSaveSpace', Object.assign({ id: spaceEl.dataset.space, roomId: spaceEl.dataset.roomId }, formValues(spaceEl))));
+  if (act === 'delSpace') { if (!confirmInline(btn)) return; res = await run(() => callApi('adminDeleteSpace', { id: spaceEl.dataset.space })); }
+  if (!res || res === FAIL) return;
+  afterStructure(res, act.indexOf('del') === 0 ? '削除しました' : '保存しました');
+});
+
+// ---- 利用制限タブ ----
+function renderBlocks() {
+  const st = AD.structure, c = st.campuses.find(x => x.id === AD.campusId);
+  if (!c) { $('#tabBlocks').innerHTML = '<p class="help">校舎がありません。</p>'; return; }
+  const rooms = st.rooms.filter(r => r.campusId === c.id);
+  const spaces = st.spaces.filter(s => rooms.some(r => r.id === s.roomId));
+  const targetName = b => b.targetType === 'campus' ? c.name + '（校舎全体）'
+    : b.targetType === 'room' ? ((rooms.find(r => r.id === b.targetId) || {}).name || '?') + '（教室全体）'
+    : (spaces.find(s => s.id === b.targetId) || {}).name || '?';
+  const mine = st.blocks.filter(b => (b.targetType === 'campus' && b.targetId === c.id) ||
+    (b.targetType === 'room' && rooms.some(r => r.id === b.targetId)) || (b.targetType === 'space' && spaces.some(s => s.id === b.targetId)))
+    .filter(b => b.to >= addDays(S.today, -31)).sort((a, b) => a.from < b.from ? -1 : 1);
+
+  let h = '<div class="adm-bar"><b>校舎</b>' + campusSelect() + '</div>' +
+    '<div class="adm-card" id="blockForm"><div class="adm-grid">' +
+    '<span>対象</span><select name="target">' +
+    '<option value="campus:' + esc(c.id) + '">' + esc(c.name) + '（校舎全体）</option>' +
+    rooms.map(r => '<option value="room:' + esc(r.id) + '">' + esc(r.name) + '（教室全体）</option>').join('') +
+    spaces.map(s => '<option value="space:' + esc(s.id) + '">' + esc(s.name) + '</option>').join('') + '</select>' +
+    '<span>期間</span><div class="times"><input type="date" name="from" value="' + S.today + '">〜<input type="date" name="to" value="' + S.today + '"></div>' +
+    '<span>時間</span><div class="times"><label class="inline"><input type="checkbox" name="allDay" checked> 終日</label>' +
+    timeInput('start', '') + '〜' + timeInput('end', '') + '</div>' +
+    '<span>理由</span><input type="text" name="reason" maxlength="50" placeholder="例：年末年始、清掃、模試で使用">' +
+    '</div><div class="adm-actions"><button class="btn primary" data-act="addBlock">利用制限を追加</button></div></div>';
+
+  h += '<h4>この校舎の利用制限</h4>' + (mine.length ? '<ul class="blist">' + mine.map(b =>
+    '<li class="' + (b.to < S.today ? 'past' : '') + '"><span><b>' + esc(fmtJa(b.from) + (b.to !== b.from ? '〜' + fmtJa(b.to) : '')) + '</b> ' +
+    esc((b.start ? b.start + '〜' + b.end : '終日') + '　' + targetName(b)) + (b.reason ? '　<span class="help">' + esc(b.reason) + '</span>' : '') +
+    '</span><button class="btn danger" data-act="delBlock" data-id="' + esc(b.id) + '">削除</button></li>').join('') + '</ul>'
+    : '<p class="help">ありません</p>');
+  $('#tabBlocks').innerHTML = h;
+  syncAllDay();
+}
+/** 「終日」にチェックがあるときは時刻を入れられないようにする */
+function syncAllDay() {
+  const f = $('#blockForm'); if (!f) return;
+  const all = f.querySelector('[name=allDay]').checked;
+  f.querySelectorAll('[name=start],[name=end]').forEach(i => { i.disabled = all; });
+}
+$('#tabBlocks').addEventListener('change', e => {
+  if (e.target.dataset.act === 'pickCampus') { AD.campusId = e.target.value; renderPlaces(); renderBlocks(); }
+  if (e.target.name === 'allDay') syncAllDay();
+});
+$('#tabBlocks').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]'); if (!btn) return;
+  if (btn.dataset.act === 'delBlock') {
+    if (!confirmInline(btn)) return;
+    const res = await run(() => callApi('adminDeleteBlock', { id: btn.dataset.id }));
+    if (res !== FAIL) afterStructure(res, '利用制限を削除しました');
+    return;
+  }
+  const f = $('#blockForm');
+  const val = n => f.querySelector('[name=' + n + ']');
+  const [targetType, targetId] = val('target').value.split(':');
+  const res = await run(() => callApi('adminAddBlock', {
+    targetType, targetId, from: val('from').value, to: val('to').value, allDay: val('allDay').checked,
+    start: val('start').value, end: val('end').value, reason: val('reason').value
+  }));
+  if (res === FAIL) return;
+  await afterStructure(res.structure, '利用制限を追加しました');
+  if (res.affected.length) {
+    await ask('すでに入っている予約があります',
+      '<p>次の予約はこの利用制限にかかりますが、自動では取り消していません。必要なら予約画面から取り消してください。</p><ul class="conf-list">' +
+      res.affected.map(b => '<li>' + esc(fmtJa(b.date) + ' ' + b.start + '〜' + b.end + ' ' + (b.spaceName || '') + ' ' + label(b)) + '</li>').join('') +
+      '</ul>', null, '閉じる');
+  }
+});
+/** 指導校舎の表示名。管理者と、指導校舎が空の講師は「全校舎」 */
+function campusNames(u) {
+  if (u.role === 'admin' || !(u.campuses || []).length) return '全校舎';
+  return u.campuses.map(id => (AD.structure.campuses.find(c => c.id === id) || {}).name).filter(n => n).join('、') || '全校舎';
+}
+/** 最後に使った日（ログインしていなければ「—」） */
+function lastUsedText(u) {
+  if (!u.lastUsedAt) return '—';
+  const d = new Date(u.lastUsedAt);
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+function renderUsers() {
+  $('#uList').innerHTML = adminUsers.map(u =>
+    '<tr class="' + (u.active ? '' : 'off') + '"><td>' + esc(u.name) + '</td><td>' + esc(u.email) + '</td><td>' +
+    (u.role === 'admin' ? '管理者' : '講師') + (u.active ? '' : '（無効）') + '</td><td>' + esc(campusNames(u)) + '</td>' +
+    '<td style="white-space:nowrap">' + lastUsedText(u) + '</td>' +
+    '<td style="white-space:nowrap"><button class="btn" data-edit="' + esc(u.email) + '">編集</button> ' +
+    (u.email !== S.me.email && u.loggedIn ? '<button class="btn" data-logout="' + esc(u.email) + '" title="すべての端末からログアウト">ログアウト</button> ' : '') +
+    (u.email === S.me.email ? '' : '<button class="btn danger" data-del="' + esc(u.email) + '">削除</button>') + '</td></tr>').join('');
+}
+/** 指導校舎のチェックボックス。checked = チェックを入れる校舎IDの一覧 */
+function renderUserCampuses(checked) {
+  $('#uCampuses').innerHTML = AD.structure.campuses.map(c =>
+    '<label><input type="checkbox" value="' + esc(c.id) + '"' + (checked.includes(c.id) ? ' checked' : '') + '> ' + esc(c.name) + '</label>').join('');
+  syncUserRole();
+}
+/** 管理者はいつも全校舎を見られるので、指導校舎は講師のときだけ選ぶ */
+function syncUserRole() { $('#uCampusField').hidden = $('#uRole').value === 'admin'; }
+/**
+ * 管理者を1人に限るとき（プロトタイプ版）は、自分以外を「管理者」にできないようにする。
+ * 自分を編集しているときは「管理者」のまま（外すことはサーバーでも止めている）
+ */
+function syncAdminOption(editingEmail) {
+  const opt = $('#uRole option[value=admin]');
+  opt.disabled = !S.features.multiAdmin && editingEmail !== S.me.email;
+}
+$('#uRole').onchange = syncUserRole;
+function clearUserForm() {
+  $('#uFormTitle').textContent = '利用者を追加';
+  $('#uName').value = ''; $('#uEmail').value = ''; $('#uEmail').readOnly = false;
+  $('#uRole').value = 'teacher'; $('#uActive').checked = true;
+  syncAdminOption('');
+  renderUserCampuses([]);
+}
+function afterUsers(users) {
+  adminUsers = users; renderUsers(); clearUserForm();
+  S.users = users.filter(u => u.active).map(u => ({ email: u.email, name: u.name }));
+  $('#mWho').innerHTML = '';
+}
+$('#uClear').onclick = clearUserForm;
+$('#uList').onclick = async e => {
+  const ed = e.target.dataset.edit, del = e.target.dataset.del, out = e.target.dataset.logout;
+  if (out) {
+    if (!confirmInline(e.target, 'もう一度押すとログアウト')) return;
+    const users = await run(() => callApi('adminLogoutUser', { email: out }));
+    if (users === FAIL) return;
+    afterUsers(users); toast('すべての端末からログアウトさせました');
+    return;
+  }
+  if (ed) {
+    const u = adminUsers.find(x => x.email === ed);
+    $('#uFormTitle').textContent = '利用者を編集';
+    $('#uName').value = u.name; $('#uEmail').value = u.email; $('#uEmail').readOnly = true;
+    syncAdminOption(u.email);
+    $('#uRole').value = u.role; $('#uActive').checked = u.active;
+    renderUserCampuses(u.campuses || []);
+  } else if (del) {
+    if (!confirmInline(e.target)) return;
+    const users = await run(() => callApi('adminDeleteUser', { email: del }));
+    if (users === FAIL) return;
+    afterUsers(users); toast('削除しました');
+  }
+};
+// 削除ボタンは 2 回押しで実行（ダイアログを重ねないため）
+function confirmInline(btn, armedText) {
+  if (btn.dataset.armed) return true;
+  const original = btn.textContent;
+  btn.dataset.armed = '1'; btn.textContent = armedText || 'もう一度押すと削除';
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = original; } }, 3000);
+  return false;
+}
+// ---- 利用者のまとめて追加（貼り付け） ----
+/**
+ * 貼り付けた文字を行に分ける。Excel・スプレッドシートからはタブ区切り、CSV ならコンマ区切りで来る。
+ * 「@」を含むセルをメール、「管理者／講師」を権限、残りの最初のセルを名前とみなす。見出し行と空行は飛ばす
+ */
+function parseUserRows(text) {
+  const rows = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const cells = line.split(/\t|,/).map(c => c.trim()).filter(c => c);
+    if (!cells.length) return;
+    const email = cells.find(c => c.includes('@')) || '';
+    if (!email && cells.some(c => /^(メール|メールアドレス|e-?mail|mail)$/i.test(c))) return; // 見出し行
+    const roleCell = cells.find(c => /^(管理者|講師|admin|teacher)$/i.test(c)) || '';
+    // 指導校舎：「本校、駅前校」のように、区切った全部が校舎名になっているセル
+    const campusIdsOf = c => {
+      const ids = c.split(/[、・／/]/).map(n => n.trim()).filter(n => n)
+        .map(n => (AD.structure.campuses.find(x => x.name === n) || {}).id);
+      return ids.length && ids.every(id => id) ? ids : null;
+    };
+    const campusCell = cells.find(c => c !== email && campusIdsOf(c)) || '';
+    const name = cells.find(c => c !== email && c !== roleCell && c !== campusCell) || '';
+    rows.push({ line: i + 1, name, email, role: /^(管理者|admin)$/i.test(roleCell) ? 'admin' : 'teacher',
+      campuses: campusCell ? campusIdsOf(campusCell) : [] });
+  });
+  return rows;
+}
+$('#uBulk').oninput = () => {
+  const rows = parseUserRows($('#uBulk').value);
+  const known = new Set(adminUsers.map(u => u.email));
+  const upd = rows.filter(r => known.has(r.email.toLowerCase())).length;
+  const noMail = rows.filter(r => !r.email).length;
+  $('#uBulkInfo').textContent = rows.length ? rows.length + '行を読み取りました' +
+    (upd ? '（うち' + upd + '人は登録済みなので上書き）' : '') + (noMail ? '。メールアドレスがない行が' + noMail + '行あります' : '') : '';
+  $('#uBulkSave').disabled = !rows.length;
+};
+$('#uBulkSave').onclick = async () => {
+  const res = await run(() => callApi('adminImportUsers', { rows: parseUserRows($('#uBulk').value) }));
+  if (res === FAIL) return;
+  afterUsers(res.users);
+  toast('追加 ' + res.added + '人・上書き ' + res.updated + '人');
+  if (res.errors.length) {
+    await ask('取り込めなかった行があります', '<ul class="conf-list">' +
+      res.errors.map(e => '<li>' + e.line + '行目：' + esc(e.reason) + '</li>').join('') + '</ul>', null, '閉じる');
+  } else {
+    $('#uBulk').value = ''; $('#uBulk').oninput();
+  }
+};
+$('#uCopy').onclick = async () => {
+  const tsv = ['名前\tメールアドレス\t権限\t指導校舎\t有効'].concat(adminUsers.map(u =>
+    [u.name, u.email, u.role === 'admin' ? '管理者' : '講師', campusNames(u), u.active ? '有効' : '無効'].join('\t'))).join('\n');
+  try { await navigator.clipboard.writeText(tsv); toast('コピーしました。Excel やスプレッドシートに貼り付けられます'); }
+  catch (e) { toast('コピーできませんでした', true); }
+};
+
+$('#uSave').onclick = async () => {
+  const campuses = $('#uRole').value === 'admin' ? []
+    : [...document.querySelectorAll('#uCampuses input:checked')].map(i => i.value);
+  const users = await run(() => callApi('adminSaveUser', {
+    name: $('#uName').value, email: $('#uEmail').value, role: $('#uRole').value, active: $('#uActive').checked, campuses
+  }));
+  if (users === FAIL) return;
+  afterUsers(users); toast('保存しました');
+};
+
+init();
+</script>
+</body>
+</html>
